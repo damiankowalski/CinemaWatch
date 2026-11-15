@@ -169,6 +169,13 @@ public sealed class AccountBudgets(PollerSettings settings, TimeProvider time)
         }
     }
 
+    /// <summary>An account's bucket without creating one: null when the account has not used the wizard lately (its bucket is full).</summary>
+    public RequestBudget? Peek(string userId)
+    {
+        lock (_gate)
+            return _buckets.GetValueOrDefault(userId);
+    }
+
     /// <summary>Accounts whose limit is partly used now (for the operator's panel; no ids).</summary>
     public int ActiveAccounts
     {

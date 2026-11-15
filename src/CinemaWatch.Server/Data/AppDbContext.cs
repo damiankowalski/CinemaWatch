@@ -37,6 +37,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ComponentStatusRow> ComponentStatus { get; set; } = null!;
 
+    /// <summary>Usage counters per account and hour (wizard, "Check now", notifications) for the operator's panel.</summary>
+    public DbSet<AccountUsageRow> AccountUsage { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -131,6 +134,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             status.HasKey(s => s.Component);
             status.Property(s => s.Component).HasMaxLength(32);
             status.Property(s => s.LastFailure).HasMaxLength(500);
+        });
+        builder.Entity<AccountUsageRow>(usage =>
+        {
+            usage.ToTable("account_usage");
+            usage.HasKey(u => new { u.UserId, u.Hour });
+            // Deleting an account deletes its usage (in the database, not only in EF).
+            usage.HasOne<AppUser>().WithMany().HasForeignKey(u => u.UserId).OnDelete(DeleteBehavior.Cascade);
+            usage.HasIndex(u => u.Hour);
         });
         builder.Entity<IdentityUserClaim<string>>().ToTable("user_claims");
         builder.Entity<IdentityUserLogin<string>>().ToTable("user_logins");

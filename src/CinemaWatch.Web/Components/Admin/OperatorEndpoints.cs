@@ -9,13 +9,14 @@ namespace Microsoft.AspNetCore.Routing;
 
 /// <summary>
 /// Form endpoints of the operator's panel (owner only): pause and resume all checks, restore the default poller
-/// settings. Saving the settings is a form on the page itself (Components/Admin/Operator.razor), so its errors can be
+/// settings. Saving the settings is a form on its tab (Components/Admin/AdminSettings.razor), so its errors can be
 /// shown next to the fields. Every owner page and form lives under /admin, so one rule (Cloudflare Access on /admin*,
 /// stage 4) can guard them all.
 /// </summary>
 internal static class OperatorEndpoints
 {
     public const string PanelPath = "/admin";
+    public const string SettingsPath = "/admin/settings";
 
     public static void MapOperatorEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -40,19 +41,19 @@ internal static class OperatorEndpoints
                     ? (StatusMessageKind.Success, T("Ustawienia już są takie jak w konfiguracji.", "The settings already match the configuration."))
                     : (StatusMessageKind.Success, T($"Przywrócono ustawienia z konfiguracji (zmiany: {result.Changes.Count}). Działają od następnego cyklu.",
                                                     $"Settings restored from the configuration (changes: {result.Changes.Count}). They apply from the next cycle."));
-            }))
+            }, SettingsPath))
             .RequireAuthorization(OwnerAuthorizationHandler.Policy);
     }
 
-    /// <summary>Runs an action and goes back to the top of the panel, where the message is shown.</summary>
+    /// <summary>Runs an action and goes back to the tab it came from (the dashboard by default), where the message is shown.</summary>
     private static async Task<IResult> ActAsync(
-        HttpContext context, IAntiforgery antiforgery, Func<Task<(StatusMessageKind Kind, string Message)>> action)
+        HttpContext context, IAntiforgery antiforgery, Func<Task<(StatusMessageKind Kind, string Message)>> action, string returnPath = PanelPath)
     {
         // These forms carry no fields, so the token is checked here (form-bound endpoints check it automatically).
         if (!await antiforgery.IsRequestValidAsync(context))
             return Results.BadRequest();
         var (kind, message) = await action();
         IdentityRedirectManager.SetStatus(context, kind, message);
-        return Results.LocalRedirect(PanelPath);
+        return Results.LocalRedirect(returnPath);
     }
 }

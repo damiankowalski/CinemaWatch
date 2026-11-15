@@ -49,8 +49,9 @@ commercial.
 - **E-mail notifications** - only for seats that became free since the last check, one line per screening with its
   booking link; a history of what was sent.
 - **Your data in your hands** - download your data, delete your account, Polish and English, light and dark mode.
-- **Operator's panel** for the owner: the state of every component, the request log against the budget, events, a
-  pause switch and the settings, without redeploying.
+- **Operator's dashboard** for the owner, in tabs: the key numbers and the state of every component, how each account
+  uses its limits (hour by hour and day by day), the request log with filters, events, a pause switch and the
+  settings, without redeploying.
 
 Like the desktop app, CinemaWatch Web only *reads* public seat information. It never logs in to Cinema City, never
 creates a cart and never reserves or buys anything.
@@ -137,6 +138,7 @@ The project is **not affiliated with Cinema City**; the API is unofficial and ma
 
 | Version | What it brought |
 | --- | --- |
+| 0.8.0 (Nov 2026) | The operator's dashboard in tabs, usage per account, request analysis |
 | 0.7.0 (Nov 2026) | The wizard and the hall map on the site; editing any profile |
 | 0.6.0 (Nov 2026) | Hardened public pages, account deletion by the owner |
 | 0.5.x (Nov 2026) | The container image, the first deployment to the server, backups |

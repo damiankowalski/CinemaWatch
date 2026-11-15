@@ -1,0 +1,182 @@
+@page "/admin/usage/{UserId}"
+@attribute [Authorize(Policy = OwnerAuthorizationHandler.Policy)]
+@using CinemaWatch.Server.Operations
+@using static CinemaWatch.Web.Components.Admin.AdminText
+@inject UsageService Usage
+
+<PageTitle>@T("Zużycie konta", "Account usage") – @T("Panel operatora", "Operator's panel") – CinemaWatch</PageTitle>
+
+@if (loaded)
+{
+<AdminTabs Current="usage" />
+<StatusMessage />
+
+@if (detail is null)
+{
+    <p class="status error">@T("Nie ma takiego konta (mogło zostać usunięte).", "There is no such account (it may have been deleted).")</p>
+    <p><a href="admin/usage">@T("Wróć do listy", "Back to the list")</a></p>
+}
+else
+{
+    var line = detail.Line;
+    <section id="account">
+        <p><a href="admin/usage">← @T("Wszystkie konta", "All accounts")</a></p>
+        <h2>@line.Email</h2>
+        <p class="hint">
+            @T($"Konto od {When(line.CreatedAt)}.", $"Account since {When(line.CreatedAt)}.")
+            @if (line.Pending)
+            {
+                @T(" Czeka na aktywację.", " Waiting for activation.")
+            }
+        </p>
+
+        <div class="tiles">
+            <div class="tile">
+                <span class="tile-label">@T("Profile / limit", "Profiles / limit")</span>
+                <span class="tile-value">@line.Profiles <small>/ @line.ProfileLimit</small></span>
+                <span class="meter @ShareClass(line.Profiles, line.ProfileLimit)" aria-hidden="true"><span style="width: @Share(line.Profiles, line.ProfileLimit)%"></span></span>
+                <span class="tile-note">@T($"włączone i niezakończone: {line.ActiveProfiles}", $"enabled and not ended: {line.ActiveProfiles}")</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">@T("Obserwowane seanse", "Watched screenings")</span>
+                <span class="tile-value">@line.Screenings</span>
+                <span class="tile-note">@T($"wspólne z innymi kontami: {line.SharedScreenings}", $"shared with other accounts: {line.SharedScreenings}")</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">@T("Kreator teraz", "Wizard now")</span>
+                <span class="tile-value">@line.WizardUsed <small>/ @line.WizardCapacity</small></span>
+                <span class="meter @ShareClass(line.WizardUsed, line.WizardCapacity)" aria-hidden="true"><span style="width: @Share(line.WizardUsed, line.WizardCapacity)%"></span></span>
+                <span class="tile-note">@T("zapytania spoza pamięci w limicie godziny", "requests outside the cache in the hour's limit")</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">@T("30 dni", "30 days")</span>
+                <span class="tile-value">@line.Month.WizardRequests</span>
+                <span class="tile-note">@T($"zapytań kreatora; „Sprawdź teraz”: {line.Month.CheckNow}, powiadomienia: {line.Month.Notifications}",
+                                           $"wizard requests; \"Check now\": {line.Month.CheckNow}, notifications: {line.Month.Notifications}")</span>
+            </div>
+        </div>
+    </section>
+
+    <section id="hours">
+        <h3>@T("Ostatnie 24 godziny", "The last 24 hours")</h3>
+        @UsageTable(detail.Hours, start => PolishTime.FromUtc(start.UtcDateTime).ToString("HH:mm", Culture), line.WizardCapacity)
+    </section>
+
+    <section id="days">
+        <h3>@T("Ostatnie 30 dni", "The last 30 days")</h3>
+        @UsageTable(detail.Days, start => PolishTime.FromUtc(start.UtcDateTime).ToString(T("ddd d.MM", "ddd d MMM"), Culture), 0)
+    </section>
+
+    <section id="profiles">
+        <h3>@T("Profile", "Profiles")</h3>
+        @if (detail.Profiles.Count == 0)
+        {
+            <p class="hint">@T("Konto nie ma profili.", "The account has no profiles.")</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="compact">
+                    <thead>
+                        <tr>
+                            <th scope="col">@T("Nazwa", "Name")</th>
+                            <th scope="col">@T("Stan", "State")</th>
+                            <th scope="col" class="number">@T("Seanse", "Screenings")</th>
+                            <th scope="col">@T("Ostatnie „Sprawdź teraz”", "Last \"Check now\"")</th>
+                            <th scope="col" class="number">@T("Powiadomienia (30 dni)", "Notifications (30 days)")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var profile in detail.Profiles)
+                        {
+                            <tr class="@(profile.Enabled && !profile.Ended ? null : "quiet")">
+                                <td>@profile.Name</td>
+                                <td>@(profile.Ended ? T("zakończony", "ended") : profile.Enabled ? T("włączony", "enabled") : T("wyłączony", "disabled"))</td>
+                                <td class="number">@profile.Screenings</td>
+                                <td>@(profile.LastManualCheckAt is { } at ? When(at) : "–")</td>
+                                <td class="number">@profile.Notifications30Days</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section id="notifications">
+        <h3>@T("Ostatnie powiadomienia", "Latest notifications")</h3>
+        @if (detail.Notifications.Count == 0)
+        {
+            <p class="hint">@T("Brak powiadomień w ostatnich 30 dniach.", "No notifications in the last 30 days.")</p>
+        }
+        else
+        {
+            <ul class="history">
+                @foreach (var notification in detail.Notifications)
+                {
+                    <li>
+                        <span class="when">@When(notification.CreatedAt)</span> – @notification.Subject
+                        @if (!notification.Delivered)
+                        {
+                            <span class="problem">@T(" (niewysłane)", " (not sent)")</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+}
+
+@code {
+    private bool loaded;
+    private AccountUsageDetail? detail;
+    private DateTime polishNow;
+
+    [Parameter]
+    public string UserId { get; set; } = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        detail = await Usage.GetAccountAsync(UserId);
+        polishNow = PolishTime.FromUtc((detail?.Now ?? DateTimeOffset.UtcNow).UtcDateTime);
+        loaded = true;
+    }
+
+    private string When(DateTimeOffset utc) => AdminText.When(utc, polishNow);
+
+    /// <summary>A table of periods; the bar shows the wizard's requests against the account's hourly limit (hours only).</summary>
+    private RenderFragment UsageTable(IReadOnlyList<UsagePeriod> periods, Func<DateTimeOffset, string> label, int hourLimit) => @<div class="table-scroll">
+        <table class="compact hours">
+            <thead>
+                <tr>
+                    <th scope="col">@(hourLimit > 0 ? T("Godzina", "Hour") : T("Dzień", "Day"))</th>
+                    <th scope="col" class="number">@T("Ładowania", "Loadings")</th>
+                    <th scope="col" class="number">@T("Zapytania kreatora", "Wizard requests")</th>
+                    <th scope="col" class="number">@T("„Sprawdź teraz”", "\"Check now\"")</th>
+                    <th scope="col" class="number">@T("Powiadomienia", "Notifications")</th>
+                    @if (hourLimit > 0)
+                    {
+                        <th scope="col">@T("Limit godziny (kreator)", "Hour's limit (wizard)")</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var period in periods)
+                {
+                    <tr class="@(period.Totals.IsEmpty ? "quiet" : null)">
+                        <td>@label(period.Start)</td>
+                        <td class="number">@period.Totals.WizardLoadings</td>
+                        <td class="number">@period.Totals.WizardRequests</td>
+                        <td class="number">@period.Totals.CheckNow</td>
+                        <td class="number">@period.Totals.Notifications</td>
+                        @if (hourLimit > 0)
+                        {
+                            <td><span class="meter @ShareClass(period.Totals.WizardRequests, hourLimit)" aria-hidden="true"><span style="width: @Share(period.Totals.WizardRequests, hourLimit)%"></span></span></td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>;
+}

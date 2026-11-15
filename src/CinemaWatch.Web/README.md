@@ -1,13 +1,13 @@
-# CinemaWatch.Web - developer guide (SaaS 0.7.0)
+# CinemaWatch.Web - developer guide (SaaS 0.8.0)
 
 Private web app for the owner and invited friends; the overview for readers is [`docs/WEB.md`](../../docs/WEB.md),
 the plan [`docs/SAAS.md`](../../docs/SAAS.md). This file is for developers: how the app behaves in detail, its
-configuration, local development and tests. Today (SaaS 0.7.0, MVP 1): accounts by invitation, sign-in, password
+configuration, local development and tests. Today (SaaS 0.8.0): accounts by invitation, sign-in, password
 reset, account page, data download, account deletion, Polish/English UI, the privacy notice; the wizard and the hall
 map for new profiles and for editing any profile, import of desktop profiles (`*.cinemawatch.json`), the profile list,
 a profile limit per account; background checks of the watched screenings, notification e-mails with the booking link,
 the notification history, "Check now" and a test e-mail; the operator's panel (status of the components, request
-statistics, events, a pause switch, poller and wizard settings) and a heartbeat for an external "dead man's switch".
+statistics and their analysis, usage per account, events, a pause switch, poller and wizard settings; tabs) and a heartbeat for an external "dead man's switch".
 On the server it runs behind Cloudflare Access for the whole site ([`docs/SAAS_INFRA.md`](../../docs/SAAS_INFRA.md)).
 
 | Project | Contents |
@@ -127,8 +127,17 @@ How it works:
 
 `/admin`, **Operator** in the menu. Like **Users** it is open only to the account whose e-mail is `Saas:OwnerEmail`,
 checked on the server for the page and for every form. All owner pages and forms live under `/admin`, so stage 4 can
-put Cloudflare Access on `/admin*` as a second, independent gate. The page does not reload itself (a reload would wipe
-what is being typed into the settings form): **Odśwież** reloads it.
+put Cloudflare Access on `/admin*` as a second, independent gate. Since SaaS 0.8.0 the panel is a set of tabs, each a
+page of its own under a tab bar that stays at the top of the screen (`AdminTabs.razor`; shared formats in
+`AdminText.cs`): **Pulpit** `/admin` (tiles with the key numbers, the components' state, the pause, the latest events),
+**Użytkownicy i limity** `/admin/usage` (every account against its limits, `?period=24h|7d|30d&sort=…`) and
+`/admin/usage/<id>` (one account hour by hour and day by day, its profiles and e-mails; `UsageService`), **Zapytania**
+`/admin/requests` (the overview below plus the analysis filtered by `?period=1h|24h|7d|30d&source=all|background|checknow|wizard&result=all|ok|errors|blocks`;
+`OperatorService.GetRequestLogAsync`), **Zdarzenia** `/admin/events`, **Ustawienia** `/admin/settings`, **Konta**
+`/admin/users`. No page reloads itself (a reload would wipe what is being typed into the settings form): **Odśwież**
+reloads the tab. Usage per account is counted in `account_usage` (account and hour: wizard loadings and the requests
+they sent, accepted "Check now" requests, notification e-mails sent; one upsert per event, `Operations/AccountUsage`),
+kept `HistoryDays` (90) and deleted with the account.
 
 - **Status of the components**, each with a dot and a word (working / attention / problem / off):
   - poller: the last cycle (none for 5 minutes = problem), the owner's pause, a block's pause, watched and due

@@ -1,0 +1,272 @@
+@page "/admin/requests"
+@attribute [Authorize(Policy = OwnerAuthorizationHandler.Policy)]
+@using CinemaWatch.Server.Operations
+@using static CinemaWatch.Web.Components.Admin.AdminText
+@inject OperatorService Operations
+
+<PageTitle>@T("Zapytania", "Requests") – @T("Panel operatora", "Operator's panel") – CinemaWatch</PageTitle>
+
+@if (overview is not null && stats is not null)
+{
+<AdminTabs Current="requests" />
+<StatusMessage />
+
+<section id="requests">
+    <h2>@T("Zapytania do Cinema City", "Requests to Cinema City")</h2>
+    @{ var use = overview.Budget; }
+    <p>
+        @T($"Ostatnia godzina: {use.LastHour} z budżetu {use.PerHour} na godzinę; w puli teraz {use.Available} z {use.Capacity}.",
+           $"Last hour: {use.LastHour} of the budget of {use.PerHour} an hour; {use.Available} of {use.Capacity} in the bucket now.")
+        @T($" 24 godziny: {stats.Total24Hours} (blokady: {stats.Blocked24Hours}), 7 dni: {stats.Total7Days} (blokady: {stats.Blocked7Days}).",
+           $" 24 hours: {stats.Total24Hours} (blocks: {stats.Blocked24Hours}), 7 days: {stats.Total7Days} (blocks: {stats.Blocked7Days}).")
+        @if (stats.AverageMs24Hours is { } average)
+        {
+            @T($" Średni czas odpowiedzi (24 h): {average} ms.", $" Average response time (24 h): {average} ms.")
+        }
+    </p>
+    @{ var wizard = overview.Wizard; var cache = wizard.Cache; }
+    <p>
+        @T($"Kreator (dane na żądanie, osobny budżet): ostatnia godzina {wizard.Budget.LastHour} z budżetu {wizard.Budget.PerHour} na godzinę; w puli teraz {wizard.Budget.Available} z {wizard.Budget.Capacity}.",
+           $"Wizard (data on demand, a budget of its own): last hour {wizard.Budget.LastHour} of the budget of {wizard.Budget.PerHour} an hour; {wizard.Budget.Available} of {wizard.Budget.Capacity} in the bucket now.")
+        @T($" Limit konta: {wizard.AccountPerHour} zapytań spoza pamięci na godzinę (konta, które go teraz częściowo zużyły: {wizard.AccountsUsingLimit}). Ładowania w toku: {wizard.Running}.",
+           $" Account limit: {wizard.AccountPerHour} requests outside the cache an hour (accounts that have used part of it now: {wizard.AccountsUsingLimit}). Loadings running: {wizard.Running}.")
+    </p>
+    <p class="hint">
+        @T($"Pamięć podręczna od startu procesu: wpisy {cache.Entries}, odpowiedzi z pamięci {cache.Hits}, wspólne z trwającym pobraniem {cache.Shared}, pobrania {cache.Loads}.",
+           $"Cache since the process started: entries {cache.Entries}, answers from memory {cache.Hits}, shared with a load in flight {cache.Shared}, loads {cache.Loads}.")
+    </p>
+
+    <h3>@T("Ostatnie 24 godziny", "The last 24 hours")</h3>
+    <div class="table-scroll">
+        <table class="compact hours">
+            <thead>
+                <tr>
+                    <th scope="col">@T("Godzina", "Hour")</th>
+                    <th scope="col" class="number">@T("Zapytania", "Requests")</th>
+                    <th scope="col" class="number">@T("Udane", "OK")</th>
+                    <th scope="col" class="number">@T("Błędy", "Errors")</th>
+                    <th scope="col" class="number">@T("Blokady", "Blocks")</th>
+                    <th scope="col" class="number">@T("„Sprawdź teraz”", "\"Check now\"")</th>
+                    <th scope="col" class="number">@T("Kreator", "Wizard")</th>
+                    <th scope="col">@T("Budżet godziny (poller)", "Hour's budget (poller)")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var hour in stats.Hours)
+                {
+                    <tr class="@(hour.Requests == 0 ? "quiet" : null)">
+                        <td>@PolishTime.FromUtc(hour.Hour.UtcDateTime).ToString("HH:mm", Culture)</td>
+                        <td class="number">@hour.Requests</td>
+                        <td class="number">@hour.Ok</td>
+                        <td class="number @(hour.Failed > 0 ? "problem" : null)">@hour.Failed</td>
+                        <td class="number @(hour.Blocked > 0 ? "problem" : null)">@hour.Blocked</td>
+                        <td class="number">@hour.Manual</td>
+                        <td class="number">@hour.Wizard</td>
+                        <td><span class="meter @ShareClass(hour.Requests - hour.Wizard, use.PerHour)" aria-hidden="true"><span style="width: @Share(hour.Requests - hour.Wizard, use.PerHour)%"></span></span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h3>@T("Odpowiedzi", "Answers")</h3>
+    @if (stats.Statuses.Count == 0)
+    {
+        <p class="hint">@T("Brak zapytań w ostatnich 7 dniach.", "No requests in the last 7 days.")</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="compact">
+                <thead>
+                    <tr>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="number">24 h</th>
+                        <th scope="col" class="number">@T("7 dni", "7 days")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var status in stats.Statuses)
+                    {
+                        <tr>
+                            <td class="@(status.Status is >= 200 and < 300 ? null : "problem")">@(status.Status is { } code ? $"HTTP {code}" : T("bez odpowiedzi (timeout, sieć)", "no answer (timeout, network)"))</td>
+                            <td class="number">@status.Last24Hours</td>
+                            <td class="number">@status.Last7Days</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+</section>
+
+<section id="analysis">
+    <h2>@T("Analiza zapytań", "Request analysis")</h2>
+    <p class="filters">
+        <span>@T("Okres:", "Period:")</span>
+        @foreach (var (value, label) in Periods)
+        {
+            <a href="@Link(value, Filter.Origin, Filter.Result)" aria-current="@(value == Filter.Period ? "true" : null)">@label</a>
+        }
+    </p>
+    <p class="filters">
+        <span>@T("Źródło:", "Source:")</span>
+        @foreach (var (value, label) in Origins)
+        {
+            <a href="@Link(Filter.Period, value, Filter.Result)" aria-current="@(value == Filter.Origin ? "true" : null)">@label</a>
+        }
+    </p>
+    <p class="filters">
+        <span>@T("Wynik:", "Result:")</span>
+        @foreach (var (value, label) in Results)
+        {
+            <a href="@Link(Filter.Period, Filter.Origin, value)" aria-current="@(value == Filter.Result ? "true" : null)">@label</a>
+        }
+    </p>
+
+    @if (log is not null)
+    {
+        <div class="tiles">
+            <div class="tile">
+                <span class="tile-label">@T("Zapytania", "Requests")</span>
+                <span class="tile-value">@log.Total</span>
+                <span class="tile-note">@(log.AverageMs is { } ms ? T($"średnio {ms} ms", $"average {ms} ms") : T("brak", "none"))</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">@T("Udane", "OK")</span>
+                <span class="tile-value">@log.Ok</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">@T("Błędy", "Errors")</span>
+                <span class="tile-value @(log.Errors > 0 ? "problem" : null)">@log.Errors</span>
+                <span class="tile-note">@T("5xx, inne 4xx, timeout, sieć", "5xx, other 4xx, timeout, network")</span>
+            </div>
+            <div class="tile">
+                <span class="tile-label">@T("Blokady", "Blocks")</span>
+                <span class="tile-value @(log.Blocks > 0 ? "problem" : null)">@log.Blocks</span>
+                <span class="tile-note">@T("403 / 429, challenge, HTML", "403 / 429, challenge, HTML")</span>
+            </div>
+        </div>
+
+        @if (log.Total == 0)
+        {
+            <p class="hint">@T("Żadne zapytanie nie pasuje do filtrów.", "No request matches the filters.")</p>
+        }
+        else
+        {
+            <div class="columns">
+                <div>
+                    <h3>@T("Według zapytania", "By request")</h3>
+                    @GroupTable(log.Endpoints, T("Zapytanie", "Request"))
+                </div>
+                <div>
+                    <h3>@T("Najczęściej sprawdzane seanse", "Most checked screenings")</h3>
+                    @GroupTable(log.Screenings, T("Seans", "Screening"))
+                </div>
+            </div>
+
+            <h3>@T($"Ostatnie pasujące zapytania (do {OperatorService.RequestLogShown})", $"Latest matching requests (up to {OperatorService.RequestLogShown})")</h3>
+            <div class="table-scroll">
+                <table class="compact">
+                    <thead>
+                        <tr>
+                            <th scope="col">@T("Czas", "Time")</th>
+                            <th scope="col">@T("Seans / źródło", "Screening / source")</th>
+                            <th scope="col">@T("Zapytanie", "Request")</th>
+                            <th scope="col">@T("Wynik", "Result")</th>
+                            <th scope="col" class="number">ms</th>
+                            <th scope="col">cf-ray</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var request in log.Latest)
+                        {
+                            <tr>
+                                <td>@When(request.At)</td>
+                                <td>@request.ScreeningId@(request.Manual ? T(" (ręcznie)", " (manual)") : "")@(request.Source == RequestSource.Wizard ? T(" (kreator)", " (wizard)") : "")</td>
+                                <td>@request.Endpoint</td>
+                                <td class="@(IsSuccess(request) ? null : "problem")">@Outcome(request)</td>
+                                <td class="number">@request.DurationMs</td>
+                                <td class="hint">@request.CfRay</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</section>
+}
+
+@code {
+    private OperatorOverview? overview;
+    private RequestStats? stats;
+    private DateTime polishNow;
+
+    private RequestLog? log;
+
+    [SupplyParameterFromQuery(Name = "period")]
+    private string? PeriodQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "source")]
+    private string? SourceQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "result")]
+    private string? ResultQuery { get; set; }
+
+    /// <summary>The filters from the address; anything unknown falls back to the default (24 hours, all, all).</summary>
+    private RequestFilter Filter => new(
+        PeriodQuery switch { "1h" => RequestPeriod.Hour, "7d" => RequestPeriod.Week, "30d" => RequestPeriod.Month, _ => RequestPeriod.Day },
+        SourceQuery switch { "background" => RequestOrigin.Background, "checknow" => RequestOrigin.CheckNow, "wizard" => RequestOrigin.Wizard, _ => RequestOrigin.All },
+        ResultQuery switch { "ok" => RequestResult.Ok, "errors" => RequestResult.Errors, "blocks" => RequestResult.Blocks, _ => RequestResult.All });
+
+    private static IEnumerable<(RequestPeriod, string)> Periods =>
+        [(RequestPeriod.Hour, T("1 godzina", "1 hour")), (RequestPeriod.Day, T("24 godziny", "24 hours")), (RequestPeriod.Week, T("7 dni", "7 days")), (RequestPeriod.Month, T("30 dni", "30 days"))];
+
+    private static IEnumerable<(RequestOrigin, string)> Origins =>
+        [(RequestOrigin.All, T("wszystkie", "all")), (RequestOrigin.Background, T("w tle", "background")), (RequestOrigin.CheckNow, T("„Sprawdź teraz”", "\"Check now\"")), (RequestOrigin.Wizard, T("kreator", "wizard"))];
+
+    private static IEnumerable<(RequestResult, string)> Results =>
+        [(RequestResult.All, T("wszystkie", "all")), (RequestResult.Ok, T("udane", "OK")), (RequestResult.Errors, T("błędy", "errors")), (RequestResult.Blocks, T("blokady", "blocks"))];
+
+    private static string Link(RequestPeriod period, RequestOrigin origin, RequestResult result) =>
+        "admin/requests?period=" + period switch { RequestPeriod.Hour => "1h", RequestPeriod.Week => "7d", RequestPeriod.Month => "30d", _ => "24h" }
+        + "&source=" + origin switch { RequestOrigin.Background => "background", RequestOrigin.CheckNow => "checknow", RequestOrigin.Wizard => "wizard", _ => "all" }
+        + "&result=" + result switch { RequestResult.Ok => "ok", RequestResult.Errors => "errors", RequestResult.Blocks => "blocks", _ => "all" }
+        + "#analysis";
+
+    protected override async Task OnInitializedAsync()
+    {
+        overview = await Operations.GetOverviewAsync();
+        stats = await Operations.GetRequestStatsAsync();
+        log = await Operations.GetRequestLogAsync(Filter);
+        polishNow = PolishTime.FromUtc(overview.Now.UtcDateTime);
+    }
+
+    private static RenderFragment GroupTable(IReadOnlyList<RequestGroup> groups, string keyLabel) => @<div class="table-scroll">
+        <table class="compact">
+            <thead>
+                <tr>
+                    <th scope="col">@keyLabel</th>
+                    <th scope="col" class="number">@T("Zapytania", "Requests")</th>
+                    <th scope="col" class="number">@T("Nieudane", "Not OK")</th>
+                    <th scope="col" class="number">@T("Średnio ms", "Average ms")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var group in groups)
+                {
+                    <tr>
+                        <td>@group.Key</td>
+                        <td class="number">@group.Count</td>
+                        <td class="number @(group.NotOk > 0 ? "problem" : null)">@group.NotOk</td>
+                        <td class="number">@group.AverageMs</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>;
+
+    private string When(DateTimeOffset utc) => AdminText.When(utc, polishNow);
+}

@@ -23,6 +23,41 @@ namespace CinemaWatch.Server.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CinemaWatch.Server.Data.AccountUsageRow", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("Hour")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("hour");
+
+                    b.Property<int>("CheckNow")
+                        .HasColumnType("integer")
+                        .HasColumnName("check_now");
+
+                    b.Property<int>("Notifications")
+                        .HasColumnType("integer")
+                        .HasColumnName("notifications");
+
+                    b.Property<int>("WizardLoadings")
+                        .HasColumnType("integer")
+                        .HasColumnName("wizard_loadings");
+
+                    b.Property<int>("WizardRequests")
+                        .HasColumnType("integer")
+                        .HasColumnName("wizard_requests");
+
+                    b.HasKey("UserId", "Hour")
+                        .HasName("pk_account_usage");
+
+                    b.HasIndex("Hour")
+                        .HasDatabaseName("ix_account_usage_hour");
+
+                    b.ToTable("account_usage", (string)null);
+                });
+
             modelBuilder.Entity("CinemaWatch.Server.Data.AppUser", b =>
                 {
                     b.Property<string>("Id")
@@ -753,6 +788,16 @@ namespace CinemaWatch.Server.Data.Migrations
                         .HasName("pk_user_tokens");
 
                     b.ToTable("user_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("CinemaWatch.Server.Data.AccountUsageRow", b =>
+                {
+                    b.HasOne("CinemaWatch.Server.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_usage_users_user_id");
                 });
 
             modelBuilder.Entity("CinemaWatch.Server.Data.NotificationRecord", b =>

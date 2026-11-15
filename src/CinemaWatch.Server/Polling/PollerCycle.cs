@@ -322,6 +322,14 @@ public sealed class PollerCycle(
                     await mail.SendAsync(message, cancellationToken).ConfigureAwait(false);
                     record.Delivered = true;
                     sent++;
+                    try
+                    {
+                        await Operations.AccountUsage.AddAsync(db, profile.UserId, now, UsageKind.Notification, 1, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogWarning(ex, "Usage of a notification not recorded for profile {ProfileId}", profile.Id);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -366,6 +374,7 @@ public sealed class PollerCycle(
         await db.Notifications.Where(n => n.CreatedAt < historyLimit).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         await db.ServiceEvents.Where(e => e.At < historyLimit).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         await db.SeatPlans.Where(p => p.FetchedAt < planLimit).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await db.AccountUsage.Where(u => u.Hour < historyLimit).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static CheckLogEntry ToLogEntry(RequestRecord r, string cycle) => new()

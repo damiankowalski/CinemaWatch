@@ -245,6 +245,14 @@ public sealed class CheckService(
         profile.LastManualCheckAt = now;
         profile.CheckPending = true;
         await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await Operations.AccountUsage.AddAsync(db, userId, now, UsageKind.CheckNow, 1, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Usage of \"Check now\" not recorded for user {UserId}", userId);
+        }
         signal.Wake();
         logger.LogInformation("User {UserId} asked to check profile {ProfileId} now", userId, profileId);
         return new CheckRequestResult(CheckRequestOutcome.Requested, profile.Name);

@@ -1,0 +1,157 @@
+@page "/admin/usage"
+@attribute [Authorize(Policy = OwnerAuthorizationHandler.Policy)]
+@using CinemaWatch.Server.Operations
+@using static CinemaWatch.Web.Components.Admin.AdminText
+@inject UsageService Usage
+
+<PageTitle>@T("Użytkownicy i limity", "Usage and limits") – @T("Panel operatora", "Operator's panel") – CinemaWatch</PageTitle>
+
+@*
+    Every account against its limits and its usage. The period and the order live in the address (?period=, ?sort=),
+    so a view can be reloaded and kept without JavaScript.
+*@
+@if (overview is not null)
+{
+<AdminTabs Current="usage" />
+<StatusMessage />
+
+<section id="usage">
+    <h2>@T("Użytkownicy i limity", "Usage and limits")</h2>
+    <p class="hint">
+        @T("Profile i seanse: stan teraz. Kreator teraz: zapytania spoza pamięci, które liczą się do limitu konta w tej chwili (pula odnawia się co godzinę). Liczniki zużycia: zapisywane co godzinę, przechowywane 90 dni.",
+           "Profiles and screenings: as they are now. Wizard now: requests outside the cache that count against the account's limit at the moment (the bucket refills over an hour). Usage counters: recorded per hour, kept 90 days.")
+    </p>
+
+    <p class="filters">
+        <span>@T("Okres:", "Period:")</span>
+        @foreach (var (key, label) in Periods)
+        {
+            <a href="@Link(key, Sort)" aria-current="@(key == Period ? "true" : null)">@label</a>
+        }
+    </p>
+
+    @{ var total = Totals(overview, Period); }
+    <div class="tiles">
+        <div class="tile">
+            <span class="tile-label">@T("Ładowania w kreatorze", "Wizard loadings")</span>
+            <span class="tile-value">@total.WizardLoadings</span>
+        </div>
+        <div class="tile">
+            <span class="tile-label">@T("Zapytania kreatora", "Wizard requests")</span>
+            <span class="tile-value">@total.WizardRequests</span>
+            <span class="tile-note">@T("wysłane do Cinema City", "sent to Cinema City")</span>
+        </div>
+        <div class="tile">
+            <span class="tile-label">@T("„Sprawdź teraz”", "\"Check now\"")</span>
+            <span class="tile-value">@total.CheckNow</span>
+        </div>
+        <div class="tile">
+            <span class="tile-label">@T("Powiadomienia", "Notifications")</span>
+            <span class="tile-value">@total.Notifications</span>
+            <span class="tile-note">@T("wysłane e-maile", "e-mails sent")</span>
+        </div>
+    </div>
+
+    <div class="table-scroll">
+        <table class="compact usage">
+            <thead>
+                <tr>
+                    <th scope="col"><a href="@Link(Period, "email")">@T("Konto", "Account")</a></th>
+                    <th scope="col"><a href="@Link(Period, "profiles")">@T("Profile / limit", "Profiles / limit")</a></th>
+                    <th scope="col" class="number"><a href="@Link(Period, "screenings")">@T("Seanse", "Screenings")</a></th>
+                    <th scope="col"><a href="@Link(Period, "now")">@T("Kreator teraz", "Wizard now")</a></th>
+                    <th scope="col" class="number"><a href="@Link(Period, "loadings")">@T("Ładowania", "Loadings")</a></th>
+                    <th scope="col" class="number"><a href="@Link(Period, "requests")">@T("Zapytania kreatora", "Wizard requests")</a></th>
+                    <th scope="col" class="number"><a href="@Link(Period, "checks")">@T("„Sprawdź teraz”", "\"Check now\"")</a></th>
+                    <th scope="col" class="number"><a href="@Link(Period, "notifications")">@T("Powiadomienia", "Notifications")</a></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var line in Sorted(overview.Accounts))
+                {
+                    var used = Of(line, Period);
+                    <tr class="@(line.Pending ? "quiet" : null)">
+                        <td>
+                            <a href="admin/usage/@line.UserId">@line.Email</a>
+                            @if (line.Pending)
+                            {
+                                <span class="hint">@T(" (czeka na aktywację)", " (waiting for activation)")</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="meter @ShareClass(line.Profiles, line.ProfileLimit)" aria-hidden="true"><span style="width: @Share(line.Profiles, line.ProfileLimit)%"></span></span>
+                            @line.Profiles / @line.ProfileLimit
+                            <span class="hint">@T($"(aktywne: {line.ActiveProfiles})", $"(active: {line.ActiveProfiles})")</span>
+                        </td>
+                        <td class="number" title="@T("wspólne z innymi kontami", "shared with other accounts")">@line.Screenings@(line.SharedScreenings > 0 ? T($" ({line.SharedScreenings} wspólne)", $" ({line.SharedScreenings} shared)") : "")</td>
+                        <td>
+                            <span class="meter @ShareClass(line.WizardUsed, line.WizardCapacity)" aria-hidden="true"><span style="width: @Share(line.WizardUsed, line.WizardCapacity)%"></span></span>
+                            @line.WizardUsed / @line.WizardCapacity
+                        </td>
+                        <td class="number">@used.WizardLoadings</td>
+                        <td class="number">@used.WizardRequests</td>
+                        <td class="number">@used.CheckNow</td>
+                        <td class="number">@used.Notifications</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="hint">@T("Seanse: unikalne seanse włączonych, niezakończonych profili konta; „wspólne” obserwuje też inne konto, więc nie kosztują dodatkowych zapytań. Kliknij konto, aby zobaczyć je godzina po godzinie i dzień po dniu.",
+                       "Screenings: unique screenings of the account's enabled, unfinished profiles; \"shared\" ones are watched by another account too, so they cost no extra requests. Click an account to see it hour by hour and day by day.")</p>
+</section>
+}
+
+@code {
+    private UsageOverview? overview;
+
+    [SupplyParameterFromQuery(Name = "period")]
+    private string? PeriodQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    private string? SortQuery { get; set; }
+
+    private string Period => PeriodQuery is "24h" or "30d" ? PeriodQuery : "7d";
+
+    private string Sort => SortQuery is "email" or "profiles" or "screenings" or "now" or "loadings" or "checks" or "notifications" ? SortQuery : "requests";
+
+    private static IEnumerable<(string Key, string Label)> Periods =>
+        [("24h", T("24 godziny", "24 hours")), ("7d", T("7 dni", "7 days")), ("30d", T("30 dni", "30 days"))];
+
+    protected override async Task OnInitializedAsync() => overview = await Usage.GetOverviewAsync();
+
+    private static string Link(string period, string sort) => $"admin/usage?period={period}&sort={sort}";
+
+    private static UsageTotals Of(AccountUsageLine line, string period) => period switch
+    {
+        "24h" => line.Day,
+        "30d" => line.Month,
+        _ => line.Week,
+    };
+
+    private static UsageTotals Totals(UsageOverview usage, string period) => period switch
+    {
+        "24h" => usage.Day,
+        "30d" => usage.Month,
+        _ => usage.Week,
+    };
+
+    /// <summary>Largest first for the numbers, A-Z for the address; ties by address.</summary>
+    private IEnumerable<AccountUsageLine> Sorted(IEnumerable<AccountUsageLine> lines)
+    {
+        Func<AccountUsageLine, int> key = Sort switch
+        {
+            "profiles" => l => l.Profiles,
+            "screenings" => l => l.Screenings,
+            "now" => l => l.WizardUsed,
+            "loadings" => l => Of(l, Period).WizardLoadings,
+            "checks" => l => Of(l, Period).CheckNow,
+            "notifications" => l => Of(l, Period).Notifications,
+            "requests" => l => Of(l, Period).WizardRequests,
+            _ => _ => 0,
+        };
+        return Sort == "email"
+            ? lines.OrderBy(l => l.Email, StringComparer.OrdinalIgnoreCase)
+            : lines.OrderByDescending(key).ThenBy(l => l.Email, StringComparer.OrdinalIgnoreCase);
+    }
+}
