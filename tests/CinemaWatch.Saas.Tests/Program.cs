@@ -976,7 +976,7 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
     TestRunner.Add("Database: the migration creates the snake_case tables", async () =>
     {
         Assert.SequenceEqual(
-            ["__EFMigrationsHistory", "check_log", "component_status", "data_protection_keys", "notification_state", "notifications",
+            ["__EFMigrationsHistory", "account_usage", "check_log", "component_status", "data_protection_keys", "notification_state", "notifications",
              "poller_settings", "poller_state", "profiles", "seat_plans", "service_events", "user_claims", "user_logins", "user_tokens",
              "users", "watched_screenings"],
             await database.TablesAsync());
@@ -2676,12 +2676,14 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         var today = Today();
         await LoadAsync("wizard-panel", new RepertoireRequest(["1060"], today.AddDays(1), today.AddDays(2)));
 
-        var page = await owner.PageAsync("/admin");
+        var page = await owner.PageAsync("/admin/requests");
         Assert.True(page.Contains("Ostatnia godzina: 0 z budżetu 120 na godzinę"));
         Assert.True(page.Contains("Kreator (dane na żądanie, osobny budżet): ostatnia godzina 2 z budżetu 120 na godzinę; w puli teraz 88 z 90."));
         Assert.True(page.Contains("Limit konta: 90 zapytań spoza pamięci na godzinę") && page.Contains("Ładowania w toku: 0."));
         Assert.True(page.Contains("Pamięć podręczna od startu procesu: wpisy 2,"));
-        Assert.True(page.Contains(" (kreator)</td>") && page.Contains("name=\"Input.WizardRequestsPerHour\""));
+        Assert.True(page.Contains(" (kreator)</td>"));
+        page = await owner.PageAsync("/admin/settings");
+        Assert.True(page.Contains("name=\"Input.WizardRequestsPerHour\""));
         var stats = await WithService(async services => await services.GetRequiredService<OperatorService>().GetRequestStatsAsync());
         Assert.Equal((2, 2), (stats.Hours.Sum(h => h.Requests), stats.Hours.Sum(h => h.Wizard)));
 
@@ -2689,12 +2691,12 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         var fields = PollerTuning.Numbers.ToDictionary(n => $"Input.{n.Key}", n => n.Format(settings.ValueOf(n)));
         fields[$"Input.{TuningKey.WizardRequestsPerHour}"] = "60";
         fields[$"Input.{TuningKey.WizardGapSeconds}"] = "0.5";
-        var rejected = WebUtility.HtmlDecode(await (await owner.PostFormAsync("/admin", page, "settings", fields)).Content.ReadAsStringAsync());
+        var rejected = WebUtility.HtmlDecode(await (await owner.PostFormAsync("/admin/settings", page, "settings", fields)).Content.ReadAsStringAsync());
         Assert.True(rejected.Contains("Nie zapisano: popraw zaznaczone pola.") && rejected.Contains("Dozwolone od 1 do 10.")); // the pause is checked, nothing saved
         Assert.Equal(120, settings.Poller.Wizard.RequestsPerHour);
         fields[$"Input.{TuningKey.WizardGapSeconds}"] = "2";
-        Assert.Equal("/admin", Location(await owner.PostFormAsync("/admin", page, "settings", fields)));
-        page = await owner.PageAsync("/admin");
+        Assert.Equal("/admin/settings", Location(await owner.PostFormAsync("/admin/settings", page, "settings", fields)));
+        page = await owner.PageAsync("/admin/settings");
         Assert.True(page.Contains("Zapisano: budżet kreatora (na godzinę) 120 → 60, odstęp kreatora (s) 1 → 2."));
         Assert.Equal((60, 2.0), (settings.Poller.Wizard.RequestsPerHour, settings.Poller.Wizard.GapSeconds));
         Assert.True((await EventsAsync(ServiceEventKind.SettingsChanged)).Single().Message.EndsWith("WizardRequestsPerHour 120 → 60; WizardGapSeconds 1 → 2"));
