@@ -480,6 +480,10 @@ the move is in [VPS-1 SERVER.md] §3 (stage 7b).
 6. **A tag on the wrong commit**: `web-v0.8.0` was first pushed on `main` before the pull request was merged; the
    image workflow refused it (the tag's version 0.7.0 does not match) and nothing was published; the tag is deleted
    and set again on the merged commit.
+7. **Dependabot's first pull request (#17) proposed `postgres` 18 → 19 and was merged by mistake** (after the tag,
+   so `web-v0.8.0` still has 18). A new major version cannot start on the old data directory: deployed, the
+   database would fail or come up empty. Reverted on `main` the same day, and `.github/dependabot.yml` now ignores
+   PostgreSQL's major versions; a move to 19 is a planned step of its own (dump, new volume, restore).
 
 ---
 

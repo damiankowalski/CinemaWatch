@@ -1,10 +1,11 @@
 # Dependabot opens pull requests for newer image versions in the compose file (docs/SAAS_INFRA.md §4.24); Damian
 # reviews and merges them. Only releases at least 14 days old are proposed (cooldown), the same rule as the VPS
 # overview page. A merged update reaches the server with the next web-v* tag: deploy.sh takes the compose file of the
-# tag. postgres:18-trixie is a moving tag: Dependabot does not propose it; "docker compose pull" refreshes it.
+# tag. PostgreSQL's major version is never proposed (ignore below): the data on disk belong to it, and a new major
+# needs a dump and restore (or pg_upgrade), planned by hand. Its minor updates come with "docker compose pull".
 version: 2
 updates:
-  # Images of infra/compose/compose.yaml: cloudflared (and postgres, if it is ever pinned to a full version).
+  # Images of infra/compose/compose.yaml: cloudflared; postgres only within its major version (none for a moving tag).
   - package-ecosystem: "docker-compose"
     directory: "/infra/compose"
     # Weekly, like VPS-1: with a monthly check a release that became due just after it waited almost a month more.
@@ -15,3 +16,7 @@ updates:
     commit-message:
       prefix: "chore"
     open-pull-requests-limit: 5
+    ignore:
+      # 18 -> 19 would start an empty or failing database (pull request #17, reverted on 13 Dec 2026).
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
