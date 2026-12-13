@@ -18,7 +18,9 @@
 > tunnel, Access, e-mail sender, heartbeat, backup, the probe, and their runbooks. Moved sections are left as
 > pointers so that existing `§` references still lead somewhere.
 >
-> Last updated: 12 November 2026 - stage 7b: the server's configuration (`infra/ansible`) and documentation moved to
+> Last updated: 13 December 2026 - SaaS 0.8.0 deployed (the operator's dashboard) with `cloudflared` 2026.11.2 and
+> a fresh `postgres:18-trixie` copy; Dependabot proposes the compose file's images (§3 *Maintenance*). Before:
+> 12 November 2026 - stage 7b: the server's configuration (`infra/ansible`) and documentation moved to
 > VPS-1. Before: 8 November 2026 - stage 4 done (4.6 skipped on purpose): CinemaWatch runs on the VPS behind
 > Cloudflare Tunnel and Access since 6 Nov 2026, now 0.5.2; encrypted daily database backup to Backblaze B2 (EU
 > Central), restore tested (§1.8). Stage 5 started: testers added to the Access policy and invited in the app (§3,
@@ -34,9 +36,9 @@
 | Item | Value |
 | --- | --- |
 | Platform | Domain `damiankowalski.pl`, registrar, DNS and DNSSEC (Cloudflare), the server (OVHcloud VPS-1, Warsaw) and its configuration: [VPS-1 SERVER.md] §1 |
-| Website | `cinemawatch.damiankowalski.pl` since 14 Nov 2026 (stage 7, §4.30; the old `staging-cinemawatch.damiankowalski.pl` still answers until 15 Nov): CinemaWatch since 6 Nov 2026 (0.7.0 with the wizard since 14 Nov; `cloudflared` 2026.10.7, 2026.11.2 in `compose.yaml` since 13 Dec 2026, §3 *Maintenance*), behind Cloudflare Access (§1.6) and the app's own sign-in |
+| Website | `cinemawatch.damiankowalski.pl` since 14 Nov 2026 (stage 7, §4.30; the old `staging-cinemawatch.damiankowalski.pl` still answers until 15 Nov): CinemaWatch since 6 Nov 2026 (0.7.0 with the wizard since 14 Nov, **0.8.0** with the operator's dashboard since 13 Dec 2026; `cloudflared` 2026.11.2, `postgres:18-trixie` refreshed the same day, §3 *Maintenance*), behind Cloudflare Access (§1.6) and the app's own sign-in |
 | E-mail | Sending only, through Resend from `mail.damiankowalski.pl` (§1.5); no mailbox, nothing received |
-| Container image | `ghcr.io/damiankowalski/cinemawatch-web`, public package; versions `0.5.0-beta.1`, `0.5.1`, `0.5.2`, `0.6.0-beta.1`, `0.7.0-beta.1`, `0.7.0` (deployed), with `sha-<commit>` tags |
+| Container image | `ghcr.io/damiankowalski/cinemawatch-web`, public package; versions `0.5.0-beta.1`, `0.5.1`, `0.5.2`, `0.6.0-beta.1`, `0.7.0-beta.1`, `0.7.0`, `0.8.0-beta.1`, `0.8.0` (deployed), with `sha-<commit>` tags |
 | Heartbeat monitor | Healthchecks.io, checks `cinemawatch-staging` (§1.7; the alarm by e-mail tested on 7 Nov 2026) and `cinemawatch-backup` (§1.8) |
 | Backups | Daily at 02:30 UTC: `pg_dump`, encrypted with `age`, to Backblaze B2 bucket `cinemawatch-backup` (EU Central), the newest 7 also on the server; restore from B2 tested on 7 Nov 2026 (§1.8) |
 | Costs | Shared with the other applications on the server: [VPS-1 SERVER.md] §1 |
@@ -484,6 +486,9 @@ the move is in [VPS-1 SERVER.md] §3 (stage 7b).
    so `web-v0.8.0` still has 18). A new major version cannot start on the old data directory: deployed, the
    database would fail or come up empty. Reverted on `main` the same day, and `.github/dependabot.yml` now ignores
    PostgreSQL's major versions; a move to 19 is a planned step of its own (dump, new volume, restore).
+8. **Deployed** (13 Dec 2026): pull request #16 merged, tag `web-v0.8.0` on it, image built; the off-server backup
+   (§4.25 step 9), then `deploy.sh 0.8.0` (migration `AddAccountUsage` at start-up; `cloudflared` and `postgres`
+   recreated). The owner's check: the site and `/admin` work. The revert of #17 merged as #18 (no new tag needed).
 
 ---
 

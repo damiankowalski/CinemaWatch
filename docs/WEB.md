@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/damiankowalski/CinemaWatch/actions/workflows/ci.yml"><img src="https://github.com/damiankowalski/CinemaWatch/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.7.0-2ea44f" alt="Version 0.7.0">
+  <img src="https://img.shields.io/badge/version-0.8.0-2ea44f" alt="Version 0.8.0">
   <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/PostgreSQL-18-336791" alt="PostgreSQL 18">
   <img src="https://img.shields.io/badge/access-invitation%20only-555555" alt="Invitation only">
@@ -138,7 +138,7 @@ The project is **not affiliated with Cinema City**; the API is unofficial and ma
 
 | Version | What it brought |
 | --- | --- |
-| 0.8.0 (Nov 2026) | The operator's dashboard in tabs, usage per account, request analysis |
+| 0.8.0 (Dec 2026) | The operator's dashboard in tabs, usage per account, request analysis |
 | 0.7.0 (Nov 2026) | The wizard and the hall map on the site; editing any profile |
 | 0.6.0 (Nov 2026) | Hardened public pages, account deletion by the owner |
 | 0.5.x (Nov 2026) | The container image, the first deployment to the server, backups |

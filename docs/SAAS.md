@@ -11,6 +11,11 @@
 > Keep it current: update *Plan* (§7), *Decision log* (§9) and *Open questions* (§10) after every step, and
 > `SAAS_INFRA.md` after every infrastructure change.
 >
+> **13 December 2026:** the stable SaaS **0.8.0** runs on the live site (stage 8 done): the operator's dashboard in
+> tabs, usage per account, request analysis; with it `cloudflared` 2026.11.2 and the Microsoft packages 10.0.16 (a
+> security fix). Dependabot now proposes the compose file's images (§9). **Next:** stage 7's open items (7.1 step 7,
+> 7.2, the screenshots of 7.3), then the backlog.
+>
 > **13-14 November 2026:** sped up (§9): the stable SaaS 0.7.0 (the wizard and hall map) runs since
 > 14 Nov (stage 6 done) and answers at `cinemawatch.damiankowalski.pl` (stage 7, steps 1-4 done 14 Nov). **Next:**
 > the owner's check on the new address, the testers told, the old address removed (15 Nov), documents, READMEs (7.3).
@@ -653,24 +658,27 @@ tag on the live site, as with 0.7.0.
       (`docs/images/web-step1-city-and-dates.png`, `web-step2-film-and-screenings.png`, `web-step3-hall-map.png`,
       `web-step4-summary.png`), then the commented-out table in `docs/WEB.md` is switched on.
 
-### Stage 8 - The operator's dashboard (SaaS 0.8.0)
+### Stage 8 - The operator's dashboard (SaaS 0.8.0) - done 13 Dec 2026
 Asked by the owner and planned on 15 Nov 2026 (§9). Branch `feature/saas-operator-dashboard`. No staging
 environment (§9): checks locally (the fake, `CINEMAWATCH_TEST_DB`) and as a beta on the live site.
-- [ ] 8.1 Tabs: the one long `/admin` page becomes pages with their own addresses under a tab bar that stays at the top
+- [x] 8.1 Tabs: the one long `/admin` page becomes pages with their own addresses under a tab bar that stays at the top
       of the screen - *Pulpit* (`/admin`: tiles with the key numbers, the components' state, the pause switch, the
       latest events), *Użytkownicy i limity* (`/admin/usage`, 8.2), *Zapytania* (`/admin/requests`), *Zdarzenia*
       (`/admin/events`), *Ustawienia* (`/admin/settings`), *Konta* (`/admin/users`, the existing page). Still no
       JavaScript and no self-refresh; a reload stays on the tab.
-- [ ] 8.2 Usage per account: a new table `account_usage` (account, hour; wizard loadings and requests outside the
+- [x] 8.2 Usage per account: a new table `account_usage` (account, hour; wizard loadings and requests outside the
       cache, "Check now" uses, notifications sent), kept 90 days and deleted with the account; the privacy notice
       says so. `/admin/usage`: every account against its limits (profiles, wizard hour), its usage over 24 hours,
       7 and 30 days, its screenings (own and shared with others); `/admin/usage/<id>`: one account hour by hour and
       day by day.
-- [ ] 8.3 Finer analysis of the requests: filters on `/admin/requests` (period 1 h / 24 h / 7 / 30 days, source:
+- [x] 8.3 Finer analysis of the requests: filters on `/admin/requests` (period 1 h / 24 h / 7 / 30 days, source:
       poller, "Check now", wizard; HTTP status) in the address, so a filtered view can be reloaded and kept.
   **8.1-8.3 built 15 Nov 2026** on the branch (SaaS 0.8.0, migration `AddAccountUsage`); the build and the tests
   without a database pass, the database and web tests (`CINEMAWATCH_TEST_DB`) run in CI and on the owner's PC.
-- [ ] 8.4 Beta `web-v0.8.0-beta.1` on the live site, the owner's check, stable `web-v0.8.0`; documents.
+- [x] 8.4 Beta `web-v0.8.0-beta.1` on the live site (15 Nov 2026), the owner's check, stable `web-v0.8.0`
+      (pull request #16, 13 Dec 2026) deployed and checked by the owner the same day; documents. It also brought
+      `cloudflared` 2026.11.2, the Microsoft packages 10.0.16 (GHSA-fq9x-gv3c-8fxr) and Dependabot
+      (`SAAS_INFRA.md` §3 *Maintenance*).
 
 ### After the MVP (order flexible)
 Plans and limits → Stripe test mode → OIDC provider (Keycloak) → queue between poller and notifier → Kubernetes (k3s)
