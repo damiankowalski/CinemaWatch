@@ -976,7 +976,7 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
     TestRunner.Add("Database: the migration creates the snake_case tables", async () =>
     {
         Assert.SequenceEqual(
-            ["__EFMigrationsHistory", "check_log", "component_status", "data_protection_keys", "notification_state", "notifications",
+            ["__EFMigrationsHistory", "account_usage", "check_log", "component_status", "data_protection_keys", "notification_state", "notifications",
              "poller_settings", "poller_state", "profiles", "seat_plans", "service_events", "user_claims", "user_logins", "user_tokens",
              "users", "watched_screenings"],
             await database.TablesAsync());
@@ -1450,6 +1450,7 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
             await db.SeatPlans.ExecuteDeleteAsync();
             await db.PollerSettings.ExecuteDeleteAsync();
             await db.ComponentStatus.ExecuteDeleteAsync();
+            await db.AccountUsage.ExecuteDeleteAsync();
             return 0;
         });
         app.Services.GetRequiredService<PollerSettings>().Apply(null);
@@ -1940,6 +1941,8 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         Assert.True(!memberPage.Contains("<a href=\"admin\">Operator</a>"));
         foreach (var path in new[] { "/admin/pause", "/admin/resume", "/admin/settings/defaults" })
             Assert.True(Location(await member.PostFormAsync(path, memberPage, null, [])).StartsWith("/Account/AccessDenied"), path);
+        foreach (var path in new[] { "/admin/usage", "/admin/requests", "/admin/events", "/admin/settings" })
+            Assert.True(Location(await member.GetAsync(path)).StartsWith("/Account/AccessDenied"), path);
         Assert.Equal(0, (await EventsAsync(ServiceEventKind.PausedByOperator)).Count);
 
         // Before anything happened.
@@ -1947,8 +1950,16 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         Assert.True(page.Contains("<a href=\"admin\">Operator</a>") && page.Contains("Panel operatora"));
         Assert.True(page.Contains("Jeszcze nie było cyklu.") && page.Contains("W dzienniku zapytań (30 dni) nie ma jeszcze żadnego zapytania."));
         Assert.True(page.Contains("Źródło: atrapa Cinema City") && page.Contains("Brak zdarzeń w ostatnich 90 dniach."));
-        Assert.True(page.Contains("PostgreSQL ") && page.Contains("_AddWizard.") && page.Contains("check_log"));
+        Assert.True(page.Contains("PostgreSQL ") && page.Contains("_AddAccountUsage.") && page.Contains("check_log"));
         Assert.True(page.Contains("Jeszcze nie było pingu"));
+        // Every tab is a page of its own under the same tab bar; the current one is marked.
+        foreach (var (path, tab) in new[] { ("/admin", "Pulpit"), ("/admin/requests", "Zapytania"), ("/admin/events", "Zdarzenia"),
+                                             ("/admin/settings", "Ustawienia"), ("/admin/users", "Konta") })
+        {
+            var tabPage = await owner.PageAsync(path);
+            Assert.True(tabPage.Contains("class=\"admin-tabs\"") && tabPage.Contains($"aria-current=\"page\">{tab}</a>"), path);
+        }
+        Assert.True(page.Contains("Konta</span>") && page.Contains("Powiadomienia – 24 h")); // dashboard tiles
 
         // Checks: a freed seat (an e-mail goes out), then Cinema City answers HTTP 500.
         await ImportAsync(await UserIdAsync("panel-member@example.test"), PollProfile("Panel", ["2000091", "2000092"]));
@@ -1966,7 +1977,19 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         page = await owner.PageAsync("/admin");
         Assert.True(page.Contains("Ostatni cykl: ") && page.Contains("Pilnowane seanse: 2"));
         Assert.True(page.Contains("Ostatnie zapytanie: ") && page.Contains("HTTP 500 (presentation)") && page.Contains("Ostatnia udana odpowiedź: "));
-        Assert.True(page.Contains("Ostatnia godzina: 7 z budżetu 120 na godzinę") && page.Contains("Żadnej blokady w ostatnich 90 dniach."));
+        Assert.True(page.Contains("Żadnej blokady w ostatnich 90 dniach.") && page.Contains("7 <small>/ 120</small>")); // the tile
+        Assert.True((await owner.PageAsync("/admin/requests")).Contains("Ostatnia godzina: 7 z budżetu 120 na godzinę"));
+        // The analysis: filters in the address; errors only, the background only, the wizard (none).
+        var log = await WithService(async services => await services.GetRequiredService<OperatorService>()
+            .GetRequestLogAsync(new RequestFilter(RequestPeriod.Day, RequestOrigin.All, RequestResult.All)));
+        Assert.Equal((7, 5, 2, 0), (log.Total, log.Ok, log.Errors, log.Blocks));
+        Assert.True(log.Endpoints.Count > 0 && log.Screenings.Any(g => g.Key == "2000091"));
+        log = await WithService(async services => await services.GetRequiredService<OperatorService>()
+            .GetRequestLogAsync(new RequestFilter(RequestPeriod.Hour, RequestOrigin.Wizard, RequestResult.All)));
+        Assert.Equal(0, log.Total);
+        var errorsPage = await owner.PageAsync("/admin/requests?period=24h&source=background&result=errors");
+        Assert.True(errorsPage.Contains("HTTP 500 (presentation)") && errorsPage.Contains("Analiza zapytań"));
+        Assert.True((await owner.PageAsync("/admin/requests?period=1h&source=wizard&result=all")).Contains("Żadne zapytanie nie pasuje do filtrów."));
         Assert.True(page.Contains("Ostatni wysłany: ") && page.Contains("Serwer pocztowy: localhost:2525."));
         var overview = await OverviewAsync();
         Assert.Equal((HealthLevel.Ok, HealthLevel.Warning, HealthLevel.Ok, HealthLevel.Ok, HealthLevel.Warning),
@@ -2051,13 +2074,13 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
             return fields;
         }
 
-        var page = await owner.PageAsync("/admin");
+        var page = await owner.PageAsync("/admin/settings");
         Assert.True(page.Contains("Ustawienia pollera") && page.Contains("name=\"Input.MinIntervalMinutes\"") && page.Contains("Zakres 5–60 min."));
         Assert.True(!page.Contains("Przywróć wszystkie wartości z konfiguracji"));
 
-        var response = await owner.PostFormAsync("/admin", page, "settings", Form((TuningKey.MinIntervalMinutes, "15"), (TuningKey.RequestsPerHour, "60")));
-        Assert.Equal("/admin", Location(response));
-        page = await owner.PageAsync("/admin");
+        var response = await owner.PostFormAsync("/admin/settings", page, "settings", Form((TuningKey.MinIntervalMinutes, "15"), (TuningKey.RequestsPerHour, "60")));
+        Assert.Equal("/admin/settings", Location(response));
+        page = await owner.PageAsync("/admin/settings");
         Assert.True(page.Contains("Zapisano: najkrótszy odstęp (min) 10 → 15, budżet (na godzinę) 120 → 60. Działa od następnego cyklu."));
         Assert.True(page.Contains("Zmienione tutaj; w konfiguracji: 10.") && page.Contains("Przywróć wszystkie wartości z konfiguracji"));
         var stored = await WithService(async services => await services.GetRequiredService<AppDbContext>().PollerSettings.AsNoTracking().SingleAsync());
@@ -2074,7 +2097,7 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         Assert.True((await browser.PageAsync($"/?profile={profile}")).Contains("Sprawdzanie co 15 min (profil prosi o 10 min, serwer sprawdza najczęściej co 15)."));
 
         // Errors: shown next to the fields, what was typed stays, nothing is saved.
-        response = await owner.PostFormAsync("/admin", page, "settings", Form((TuningKey.RequestsPerHour, "1000"), (TuningKey.MinIntervalMinutes, "abc")));
+        response = await owner.PostFormAsync("/admin/settings", page, "settings", Form((TuningKey.RequestsPerHour, "1000"), (TuningKey.MinIntervalMinutes, "abc")));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var text = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.True(text.Contains("Nie zapisano: popraw zaznaczone pola.") && text.Contains("Dozwolone od 10 do 300.") && text.Contains("Wpisz liczbę całkowitą."));
@@ -2082,21 +2105,81 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         Assert.Equal((15, 60), (settings.Limits.MinIntervalMinutes, settings.Poller.RequestsPerHour));
 
         // The same values again: nothing to save, no event. The switch alone is a change.
-        await owner.PostFormAsync("/admin", page, "settings", Form());
-        Assert.True((await owner.PageAsync("/admin")).Contains("Nic się nie zmieniło."));
+        await owner.PostFormAsync("/admin/settings", page, "settings", Form());
+        Assert.True((await owner.PageAsync("/admin/settings")).Contains("Nic się nie zmieniło."));
         Assert.Equal(1, (await EventsAsync(ServiceEventKind.SettingsChanged)).Count);
         var withSwitch = Form();
         withSwitch["Input.ReuseScreeningDetails"] = "true";
-        await owner.PostFormAsync("/admin", page, "settings", withSwitch);
-        Assert.True(settings.Poller.ReuseScreeningDetails && (await owner.PageAsync("/admin")).Contains("Zapisano: zapamiętane szczegóły seansu false → true."));
+        await owner.PostFormAsync("/admin/settings", page, "settings", withSwitch);
+        Assert.True(settings.Poller.ReuseScreeningDetails && (await owner.PageAsync("/admin/settings")).Contains("Zapisano: zapamiętane szczegóły seansu false → true."));
 
         // Back to the configuration: the row is gone, the values are the configuration's again.
-        Assert.Equal("/admin", Location(await owner.PostFormAsync("/admin/settings/defaults", page, null, [])));
-        page = await owner.PageAsync("/admin");
+        Assert.Equal("/admin/settings", Location(await owner.PostFormAsync("/admin/settings/defaults", page, null, [])));
+        page = await owner.PageAsync("/admin/settings");
         Assert.True(page.Contains("Przywrócono ustawienia z konfiguracji (zmiany: 3).") && !page.Contains("Przywróć wszystkie wartości z konfiguracji"));
         Assert.Equal(0, await WithService(async services => await services.GetRequiredService<AppDbContext>().PollerSettings.CountAsync()));
         Assert.Equal((10, 120, false), (settings.Limits.MinIntervalMinutes, settings.Poller.RequestsPerHour, settings.Poller.ReuseScreeningDetails));
         Assert.Equal(3, (await EventsAsync(ServiceEventKind.SettingsChanged)).Count);
+    });
+
+    TestRunner.Add("Usage per account: \"Check now\", notifications and wizard requests are counted per hour; the usage tab and the account's page show them; old hours go after 90 days; deleted with the account", async () =>
+    {
+        await ResetPollerAsync();
+        var browser = await SignedInAsync("usage-member@example.test", AppLanguage.Polish);
+        var userId = await UserIdAsync("usage-member@example.test");
+        var owner = await SignInAsync(TestApp.OwnerEmail);
+        async Task AddUsageAsync(DateTimeOffset at, UsageKind kind, int count) => await WithService(async services =>
+        {
+            await AccountUsage.AddAsync(services.GetRequiredService<AppDbContext>(), userId, at, kind, count);
+            return 0;
+        });
+
+        // An hour older than 90 days goes at the next clean-up (the reset makes the first cycle clean up).
+        await AddUsageAsync(app.Time.GetUtcNow() - TimeSpan.FromDays(100), UsageKind.CheckNow, 5);
+        var profile = await ImportAsync(userId, PollProfile("Zużycie", ["2000121"]));
+        app.Fake("free-2000121.txt", "1_18_4");
+        await FirstChecksAsync(); // a freed seat: one notification e-mail
+
+        var page = await browser.PageAsync($"/?profile={profile}");
+        await browser.PostFormAsync($"/profiles/{profile}/check", page, null, []);
+        // The wizard's requests are added the same way when a loading ends; twice in one hour adds up (an upsert).
+        await AddUsageAsync(app.Time.GetUtcNow(), UsageKind.WizardRequests, 10);
+        await AddUsageAsync(app.Time.GetUtcNow(), UsageKind.WizardRequests, 2);
+        await AddUsageAsync(app.Time.GetUtcNow(), UsageKind.WizardLoading, 1);
+
+        var detail = await WithService(async services => await services.GetRequiredService<UsageService>().GetAccountAsync(userId));
+        Assert.True(detail is not null);
+        Assert.Equal(new UsageTotals(1, 12, 1, 1), detail!.Line.Day);
+        Assert.Equal(new UsageTotals(1, 12, 1, 1), detail.Line.Month); // the 100-day-old hour is gone
+        Assert.Equal((1, 1, 1, 0), (detail.Line.Profiles, detail.Line.ActiveProfiles, detail.Line.Screenings, detail.Line.SharedScreenings));
+        Assert.Equal(new UsageTotals(1, 12, 1, 1), detail.Hours[^1].Totals);
+        Assert.True(detail.Profiles.Single().Notifications30Days == 1 && detail.Notifications.Count == 1);
+        var rows = await WithService(async services => await services.GetRequiredService<AppDbContext>().AccountUsage.CountAsync(u => u.UserId == userId));
+        Assert.Equal(1, rows);
+
+        // Another account watching the same screening makes it shared.
+        await SignedInAsync("usage-other@example.test", AppLanguage.Polish);
+        var otherId = await UserIdAsync("usage-other@example.test");
+        await ImportAsync(otherId, PollProfile("Wspólny", ["2000121"]));
+        var overview = await WithService(async services => await services.GetRequiredService<UsageService>().GetOverviewAsync());
+        Assert.Equal(1, overview.Accounts.Single(a => a.UserId == userId).SharedScreenings);
+
+        // The pages.
+        var usagePage = await owner.PageAsync("/admin/usage?period=24h&sort=requests");
+        Assert.True(usagePage.Contains("aria-current=\"page\">Użytkownicy i limity</a>") && usagePage.Contains($"href=\"admin/usage/{userId}\">usage-member@example.test</a>"));
+        var accountPage = await owner.PageAsync($"/admin/usage/{userId}");
+        Assert.True(accountPage.Contains("<h2>usage-member@example.test</h2>") && accountPage.Contains("Ostatnie 24 godziny") && accountPage.Contains("Zużycie"));
+        Assert.True((await owner.PageAsync("/admin/usage/no-such-account")).Contains("Nie ma takiego konta"));
+
+        // Deleting the account deletes its usage (the database cascade).
+        await WithService(async services =>
+        {
+            var users = services.GetRequiredService<UserManager<AppUser>>();
+            Assert.True((await users.DeleteAsync((await users.FindByIdAsync(userId))!)).Succeeded);
+            return 0;
+        });
+        rows = await WithService(async services => await services.GetRequiredService<AppDbContext>().AccountUsage.CountAsync(u => u.UserId == userId));
+        Assert.Equal(0, rows);
     });
 
     TestRunner.Add("Heartbeat: a ping after a finished cycle, at most every 5 minutes; a failure is recorded and stops nothing; the panel never shows the secret part of the address", async () =>
@@ -2593,12 +2676,14 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         var today = Today();
         await LoadAsync("wizard-panel", new RepertoireRequest(["1060"], today.AddDays(1), today.AddDays(2)));
 
-        var page = await owner.PageAsync("/admin");
+        var page = await owner.PageAsync("/admin/requests");
         Assert.True(page.Contains("Ostatnia godzina: 0 z budżetu 120 na godzinę"));
         Assert.True(page.Contains("Kreator (dane na żądanie, osobny budżet): ostatnia godzina 2 z budżetu 120 na godzinę; w puli teraz 88 z 90."));
         Assert.True(page.Contains("Limit konta: 90 zapytań spoza pamięci na godzinę") && page.Contains("Ładowania w toku: 0."));
         Assert.True(page.Contains("Pamięć podręczna od startu procesu: wpisy 2,"));
-        Assert.True(page.Contains(" (kreator)</td>") && page.Contains("name=\"Input.WizardRequestsPerHour\""));
+        Assert.True(page.Contains(" (kreator)</td>"));
+        page = await owner.PageAsync("/admin/settings");
+        Assert.True(page.Contains("name=\"Input.WizardRequestsPerHour\""));
         var stats = await WithService(async services => await services.GetRequiredService<OperatorService>().GetRequestStatsAsync());
         Assert.Equal((2, 2), (stats.Hours.Sum(h => h.Requests), stats.Hours.Sum(h => h.Wizard)));
 
@@ -2606,12 +2691,12 @@ static void RegisterDatabaseTests(TestApp app, TestDatabase database)
         var fields = PollerTuning.Numbers.ToDictionary(n => $"Input.{n.Key}", n => n.Format(settings.ValueOf(n)));
         fields[$"Input.{TuningKey.WizardRequestsPerHour}"] = "60";
         fields[$"Input.{TuningKey.WizardGapSeconds}"] = "0.5";
-        var rejected = WebUtility.HtmlDecode(await (await owner.PostFormAsync("/admin", page, "settings", fields)).Content.ReadAsStringAsync());
+        var rejected = WebUtility.HtmlDecode(await (await owner.PostFormAsync("/admin/settings", page, "settings", fields)).Content.ReadAsStringAsync());
         Assert.True(rejected.Contains("Nie zapisano: popraw zaznaczone pola.") && rejected.Contains("Dozwolone od 1 do 10.")); // the pause is checked, nothing saved
         Assert.Equal(120, settings.Poller.Wizard.RequestsPerHour);
         fields[$"Input.{TuningKey.WizardGapSeconds}"] = "2";
-        Assert.Equal("/admin", Location(await owner.PostFormAsync("/admin", page, "settings", fields)));
-        page = await owner.PageAsync("/admin");
+        Assert.Equal("/admin/settings", Location(await owner.PostFormAsync("/admin/settings", page, "settings", fields)));
+        page = await owner.PageAsync("/admin/settings");
         Assert.True(page.Contains("Zapisano: budżet kreatora (na godzinę) 120 → 60, odstęp kreatora (s) 1 → 2."));
         Assert.Equal((60, 2.0), (settings.Poller.Wizard.RequestsPerHour, settings.Poller.Wizard.GapSeconds));
         Assert.True((await EventsAsync(ServiceEventKind.SettingsChanged)).Single().Message.EndsWith("WizardRequestsPerHour 120 → 60; WizardGapSeconds 1 → 2"));

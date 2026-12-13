@@ -653,6 +653,25 @@ tag on the live site, as with 0.7.0.
       (`docs/images/web-step1-city-and-dates.png`, `web-step2-film-and-screenings.png`, `web-step3-hall-map.png`,
       `web-step4-summary.png`), then the commented-out table in `docs/WEB.md` is switched on.
 
+### Stage 8 - The operator's dashboard (SaaS 0.8.0)
+Asked by the owner and planned on 15 Nov 2026 (§9). Branch `feature/saas-operator-dashboard`. No staging
+environment (§9): checks locally (the fake, `CINEMAWATCH_TEST_DB`) and as a beta on the live site.
+- [ ] 8.1 Tabs: the one long `/admin` page becomes pages with their own addresses under a tab bar that stays at the top
+      of the screen - *Pulpit* (`/admin`: tiles with the key numbers, the components' state, the pause switch, the
+      latest events), *Użytkownicy i limity* (`/admin/usage`, 8.2), *Zapytania* (`/admin/requests`), *Zdarzenia*
+      (`/admin/events`), *Ustawienia* (`/admin/settings`), *Konta* (`/admin/users`, the existing page). Still no
+      JavaScript and no self-refresh; a reload stays on the tab.
+- [ ] 8.2 Usage per account: a new table `account_usage` (account, hour; wizard loadings and requests outside the
+      cache, "Check now" uses, notifications sent), kept 90 days and deleted with the account; the privacy notice
+      says so. `/admin/usage`: every account against its limits (profiles, wizard hour), its usage over 24 hours,
+      7 and 30 days, its screenings (own and shared with others); `/admin/usage/<id>`: one account hour by hour and
+      day by day.
+- [ ] 8.3 Finer analysis of the requests: filters on `/admin/requests` (period 1 h / 24 h / 7 / 30 days, source:
+      poller, "Check now", wizard; HTTP status) in the address, so a filtered view can be reloaded and kept.
+  **8.1-8.3 built 15 Nov 2026** on the branch (SaaS 0.8.0, migration `AddAccountUsage`); the build and the tests
+  without a database pass, the database and web tests (`CINEMAWATCH_TEST_DB`) run in CI and on the owner's PC.
+- [ ] 8.4 Beta `web-v0.8.0-beta.1` on the live site, the owner's check, stable `web-v0.8.0`; documents.
+
 ### After the MVP (order flexible)
 Plans and limits → Stripe test mode → OIDC provider (Keycloak) → queue between poller and notifier → Kubernetes (k3s)
 as a learning exercise → Cloudflare Workers experiment → Android app as a client of the SaaS.
@@ -896,7 +915,11 @@ Prices per month excluding VAT, checked Oct-Nov 2026.
 | 13 Nov 2026 | Faster to the final site: no separate stable `web-v0.6.0` (`cloudflared` 2026.10.7 goes into 0.7.0); the 0.7.0 beta is checked by the owner on the day it is deployed and the stable tag follows without tester days; the stage 5 test no longer gates anything; errors are fixed on the live site | The owner waited only for the `cloudflared` two-week rule (met on 13 Nov); a hobby project for the owner and a few friends, so a short way back (`deploy.sh` with the previous version and the dump) is enough |
 | 13 Nov 2026 | The final address `cinemawatch.damiankowalski.pl` is the staging site moved, not a new instance (stage 7): a second route of the same tunnel, the Access applications extended to the new host, `SAAS_BASE_URL` changed; the old host goes the day after the move (14 Nov 2026: not after a week as first planned). No staging environment after that | One instance fits VPS-1 and the backups as they are; the accounts and profiles stay; checks of new versions run locally with the fake and as a beta on the live site |
 | 14 Nov 2026 | The old address `staging-cinemawatch.damiankowalski.pl` is removed the day after the move, not after a week; no use is kept for it | The links in the app's e-mails expire within 24 hours and the notification e-mails link to Cinema City, so no old link needs it; a staging environment, if ever needed again, is a new route of the same runbook |
+| 15 Nov 2026 | The operator's panel becomes a dashboard with tabs, each its own page under a tab bar fixed at the top (stage 8) | The one long page meant scrolling back up for every section; separate addresses keep a reload on its tab and need no JavaScript |
+| 15 Nov 2026 | Usage is recorded per account and hour in `account_usage` (wizard, "Check now", notifications), 90 days, deleted with the account; the privacy notice names it. This replaces the earlier rule "no account in the wizard's records" for usage counts only - `check_log` still names no account | The owner wants to see how each account uses its limits over time; counters per hour are enough for that and hold no request details |
+| 15 Nov 2026 | No staging environment for now: the old staging address was the live site itself (stage 7), and a separate stack on the VPS is not built; new versions are checked locally (the fake, the test database) and as a beta on the live site | Owner's call; a separate staging stack (own database, the fake, a test inbox) stays possible later at no cost but about 250 MiB of memory |
 | 14 Nov 2026 | License changed from MIT to **PolyForm Noncommercial 1.0.0** (`LICENSE` with a `Required Notice`); commercial use needs the owner's written permission. Versions published before (desktop up to `v1.5.0`, SaaS up to `web-v0.7.0`) stay MIT for whoever has a copy | The owner may offer the project to Cinema City; the code stays readable on GitHub for anyone, but nobody may sell or run it commercially without permission. A license cannot be withdrawn for copies already published; recorded in `KNOWLEDGE_BASE.md` §9 too; the image label follows with the next `web-v*` tag |
+| 13 Dec 2026 | Dependabot proposes the images of `infra/compose/compose.yaml` weekly with a 14-day cooldown, as VPS-1 does for its overview page; `cloudflared` goes to 2026.11.2. Image updates reach the server with the next `web-v*` tag, after a fresh off-server backup when the database container is recreated | The VPS overview page flags due updates, but nothing in this repository proposed them; the tag carries the compose file to the server (`deploy.sh`), so an image update is released and rolled back like any version |
 | 14 Nov 2026 | The web version gets its own readers' page `docs/WEB.md`; the root `README.md` stays the desktop's with a pointer to it (owner's choice) | GitHub shows only one README on the repository's front page (no tabs for several); the desktop is the downloadable product and its README with screenshots and anchors stays as it is, while the web version gets a page of equal weight one click away |
 | 14 Nov 2026 | The repository's READMEs describe the web version (stage 7.3) but never link to the site or explain how to get in; the address stays in the planning documents only | The site is invitation-only behind Access and the app's sign-in, so a link brings nobody useful; security does not rest on hiding the address (it is in `docs/` and in DNS anyway), but there is no reason to advertise it |
 | 13 Nov 2026 | Cloudflare Access stays in front of the whole site on the final address (not only `/admin`); access model A stays in §11 as a later option. The privacy notice no longer calls the gate a testing measure | Owner's call: two gates for a private site of a few people is the safer default; a tester is still added in the Access policy and invited in the app (`SAAS_INFRA.md` §4.22) |

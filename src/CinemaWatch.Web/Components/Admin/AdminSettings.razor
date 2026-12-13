@@ -1,0 +1,258 @@
+@page "/admin/settings"
+@attribute [Authorize(Policy = OwnerAuthorizationHandler.Policy)]
+@using CinemaWatch.Server.Operations
+@inject OperatorService Operations
+@inject PollerSettings Settings
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>@T("Ustawienia", "Settings") – @T("Panel operatora", "Operator's panel") – CinemaWatch</PageTitle>
+
+@*
+    The settings tab: the poller's and the wizard's numbers within fixed ranges. No self-refresh: a reload would wipe
+    what is being typed. A posted form keeps what was typed and shows each field's error next to it.
+*@
+@if (loaded)
+{
+<AdminTabs Current="settings" />
+<StatusMessage />
+
+<section id="settings" class="prose">
+    <h2>@T("Ustawienia pollera i kreatora", "Poller and wizard settings")</h2>
+    <p>@T("Wartości z konfiguracji (appsettings.json, zmienne środowiskowe) możesz tu zmienić w stałych zakresach. Zmiana działa od następnego cyklu (do 30 sekund) i trafia do zdarzeń. Wartość równa tej z konfiguracji nie jest zapisywana, więc późniejsza zmiana konfiguracji znowu działa.",
+          "Here you can change values from the configuration (appsettings.json, environment variables) within fixed ranges. A change applies from the next cycle (within 30 seconds) and is recorded in the events. A value equal to the configuration's is not stored, so a later change of the configuration applies again.")</p>
+
+    @if (problems.Count > 0)
+    {
+        <p class="status error" role="alert">@T("Nie zapisano: popraw zaznaczone pola.", "Not saved: correct the marked fields.")</p>
+    }
+
+    <EditForm Model="Input" method="post" OnSubmit="SaveAsync" FormName="settings" class="settings">
+        <fieldset>
+            <legend>@T("Jak często", "How often")</legend>
+            <SettingField Id="min-interval" Label="@T("Najkrótszy odstęp między sprawdzeniami seansu", "Shortest interval between checks of a screening")" Unit="min"
+                          Setting="@Number(TuningKey.MinIntervalMinutes)" Default="@Default(TuningKey.MinIntervalMinutes)" Overridden="@Overridden(TuningKey.MinIntervalMinutes)"
+                          Error="@ErrorFor(TuningKey.MinIntervalMinutes)" @bind-Value="Input.MinIntervalMinutes" />
+            <SettingField Id="jitter" Label="@T("Losowy dodatek do odstępu", "Random addition to the interval")" Unit="%"
+                          Setting="@Number(TuningKey.JitterPercent)" Default="@Default(TuningKey.JitterPercent)" Overridden="@Overridden(TuningKey.JitterPercent)"
+                          Error="@ErrorFor(TuningKey.JitterPercent)" @bind-Value="Input.JitterPercent" />
+            <SettingField Id="budget" Label="@T("Budżet zapytań całego serwera", "Request budget of the whole server")" Unit="@T("na godzinę", "an hour")"
+                          Setting="@Number(TuningKey.RequestsPerHour)" Default="@Default(TuningKey.RequestsPerHour)" Overridden="@Overridden(TuningKey.RequestsPerHour)"
+                          Error="@ErrorFor(TuningKey.RequestsPerHour)" @bind-Value="Input.RequestsPerHour" />
+        </fieldset>
+
+        <fieldset>
+            <legend>@T("Przerwy między seansami", "Pauses between screenings")</legend>
+            <SettingField Id="gap-min" Label="@T("W tle: od", "In the background: from")" Unit="s"
+                          Setting="@Number(TuningKey.RequestGapMinSeconds)" Default="@Default(TuningKey.RequestGapMinSeconds)" Overridden="@Overridden(TuningKey.RequestGapMinSeconds)"
+                          Error="@ErrorFor(TuningKey.RequestGapMinSeconds)" @bind-Value="Input.RequestGapMinSeconds" />
+            <SettingField Id="gap-max" Label="@T("W tle: do", "In the background: to")" Unit="s"
+                          Setting="@Number(TuningKey.RequestGapMaxSeconds)" Default="@Default(TuningKey.RequestGapMaxSeconds)" Overridden="@Overridden(TuningKey.RequestGapMaxSeconds)"
+                          Error="@ErrorFor(TuningKey.RequestGapMaxSeconds)" @bind-Value="Input.RequestGapMaxSeconds" />
+            <SettingField Id="manual-gap-min" Label="@T("„Sprawdź teraz”: od", "\"Check now\": from")" Unit="s"
+                          Setting="@Number(TuningKey.ManualGapMinSeconds)" Default="@Default(TuningKey.ManualGapMinSeconds)" Overridden="@Overridden(TuningKey.ManualGapMinSeconds)"
+                          Error="@ErrorFor(TuningKey.ManualGapMinSeconds)" @bind-Value="Input.ManualGapMinSeconds" />
+            <SettingField Id="manual-gap-max" Label="@T("„Sprawdź teraz”: do", "\"Check now\": to")" Unit="s"
+                          Setting="@Number(TuningKey.ManualGapMaxSeconds)" Default="@Default(TuningKey.ManualGapMaxSeconds)" Overridden="@Overridden(TuningKey.ManualGapMaxSeconds)"
+                          Error="@ErrorFor(TuningKey.ManualGapMaxSeconds)" @bind-Value="Input.ManualGapMaxSeconds" />
+            <SettingField Id="manual-fresh" Label="@T("„Sprawdź teraz” bierze zapamiętany wynik młodszy niż", "\"Check now\" uses a stored result younger than")" Unit="min"
+                          Setting="@Number(TuningKey.ManualFreshMinutes)" Default="@Default(TuningKey.ManualFreshMinutes)" Overridden="@Overridden(TuningKey.ManualFreshMinutes)"
+                          Error="@ErrorFor(TuningKey.ManualFreshMinutes)" @bind-Value="Input.ManualFreshMinutes" />
+        </fieldset>
+
+        <fieldset>
+            <legend>@T("Po blokadzie", "After a block")</legend>
+            <SettingField Id="first-pause" Label="@T("Pierwsza przerwa (podwaja się z każdą blokadą z rzędu)", "First pause (doubles with every block in a row)")" Unit="min"
+                          Setting="@Number(TuningKey.FirstBlockPauseMinutes)" Default="@Default(TuningKey.FirstBlockPauseMinutes)" Overridden="@Overridden(TuningKey.FirstBlockPauseMinutes)"
+                          Error="@ErrorFor(TuningKey.FirstBlockPauseMinutes)" @bind-Value="Input.FirstBlockPauseMinutes" />
+            <SettingField Id="max-pause" Label="@T("Najdłuższa przerwa", "Longest pause")" Unit="min"
+                          Setting="@Number(TuningKey.MaxBlockPauseMinutes)" Default="@Default(TuningKey.MaxBlockPauseMinutes)" Overridden="@Overridden(TuningKey.MaxBlockPauseMinutes)"
+                          Error="@ErrorFor(TuningKey.MaxBlockPauseMinutes)" @bind-Value="Input.MaxBlockPauseMinutes" />
+        </fieldset>
+
+        <fieldset>
+            <legend>@T("Kreator (dane Cinema City na żądanie)", "Wizard (Cinema City data on demand)")</legend>
+            <SettingField Id="wizard-budget" Label="@T("Budżet zapytań kreatora (wszystkie konta, obok budżetu pollera)", "Wizard request budget (all accounts, next to the poller's)")" Unit="@T("na godzinę", "an hour")"
+                          Setting="@Number(TuningKey.WizardRequestsPerHour)" Default="@Default(TuningKey.WizardRequestsPerHour)" Overridden="@Overridden(TuningKey.WizardRequestsPerHour)"
+                          Error="@ErrorFor(TuningKey.WizardRequestsPerHour)" @bind-Value="Input.WizardRequestsPerHour" />
+            <SettingField Id="wizard-burst" Label="@T("Zapas budżetu kreatora (największe wyszukiwanie: 84)", "Wizard budget saved up (the largest search: 84)")" Unit="@T("zapytań", "requests")"
+                          Setting="@Number(TuningKey.WizardBurst)" Default="@Default(TuningKey.WizardBurst)" Overridden="@Overridden(TuningKey.WizardBurst)"
+                          Error="@ErrorFor(TuningKey.WizardBurst)" @bind-Value="Input.WizardBurst" />
+            <SettingField Id="wizard-account" Label="@T("Limit jednego konta (zapytania spoza pamięci)", "Limit of one account (requests outside the cache)")" Unit="@T("na godzinę", "an hour")"
+                          Setting="@Number(TuningKey.WizardAccountRequestsPerHour)" Default="@Default(TuningKey.WizardAccountRequestsPerHour)" Overridden="@Overridden(TuningKey.WizardAccountRequestsPerHour)"
+                          Error="@ErrorFor(TuningKey.WizardAccountRequestsPerHour)" @bind-Value="Input.WizardAccountRequestsPerHour" />
+            <SettingField Id="wizard-gap" Label="@T("Odstęp między zapytaniami kreatora", "Pause between wizard requests")" Unit="s"
+                          Setting="@Number(TuningKey.WizardGapSeconds)" Default="@Default(TuningKey.WizardGapSeconds)" Overridden="@Overridden(TuningKey.WizardGapSeconds)"
+                          Error="@ErrorFor(TuningKey.WizardGapSeconds)" @bind-Value="Input.WizardGapSeconds" />
+            <p class="hint">@T("Zmiana działa od następnego ładowania.", "A change applies from the next loading.")</p>
+        </fieldset>
+
+        <fieldset>
+            <legend>@T("Szczegóły seansu", "Screening details")</legend>
+            <label class="check">
+                <InputCheckbox @bind-Value="Input.ReuseScreeningDetails" />
+                @T("Używaj zapamiętanych szczegółów seansu: 1 zapytanie na sprawdzenie zamiast 2", "Reuse stored screening details: 1 request per check instead of 2")
+            </label>
+            <p class="hint">
+                @T("Do pomiaru w etapie 4: nie wiadomo jeszcze, czy samo zapytanie o wolne miejsca przechodzi z nowej sesji.", "To be measured in stage 4: it is not known yet whether the free-seat request alone gets through from a fresh session.")
+                @(Settings.Overrides.ReuseScreeningDetails is not null && Settings.Poller.ReuseScreeningDetails != Settings.DefaultReuseScreeningDetails
+                    ? T($" Zmienione tutaj; w konfiguracji: {OnOff(Settings.DefaultReuseScreeningDetails)}.", $" Changed here; the configuration says {OnOff(Settings.DefaultReuseScreeningDetails)}.")
+                    : T(" Z konfiguracji.", " From the configuration."))
+            </p>
+        </fieldset>
+
+        <button type="submit" class="button primary">@T("Zapisz ustawienia", "Save settings")</button>
+    </EditForm>
+
+    @if (!Settings.Overrides.IsEmpty)
+    {
+        <form action="admin/settings/defaults" method="post" class="aside">
+            <AntiforgeryToken />
+            <button type="submit" class="button">@T("Przywróć wszystkie wartości z konfiguracji", "Restore all values from the configuration")</button>
+        </form>
+    }
+</section>
+}
+
+@code {
+    private bool loaded;
+    private IReadOnlyList<SettingProblem> problems = [];
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "settings")]
+    private SettingsInput Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Operations.RefreshSettingsAsync();
+        // A posted form keeps what was typed; otherwise the form shows the values in force.
+        Input ??= SettingsInput.From(Settings);
+        loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        var parse = Settings.Parse(Input.Values(), Input.ReuseScreeningDetails);
+        if (!parse.IsValid)
+        {
+            problems = parse.Problems;
+            return;
+        }
+        var result = await Operations.SaveSettingsAsync(parse.Row);
+        var message = result.Changes.Count == 0
+            ? T("Nic się nie zmieniło.", "Nothing changed.")
+            : T($"Zapisano: {Describe(result.Changes)}. Działa od następnego cyklu.", $"Saved: {Describe(result.Changes)}. It applies from the next cycle.");
+        RedirectManager.RedirectToWithStatus(OperatorEndpoints.SettingsPath, StatusMessageKind.Success, message, HttpContext);
+    }
+
+    private static NumberSetting Number(TuningKey key) => PollerTuning.Get(key);
+
+    private double Default(TuningKey key) => Settings.DefaultOf(PollerTuning.Get(key));
+
+    private bool Overridden(TuningKey key) => Settings.IsOverridden(PollerTuning.Get(key));
+
+    private string? ErrorFor(TuningKey key)
+    {
+        var problem = problems.FirstOrDefault(p => p.Key == key);
+        if (problem is null)
+            return null;
+        var setting = PollerTuning.Get(key);
+        return problem.Kind switch
+        {
+            SettingProblemKind.NotANumber => setting.WholeNumber
+                ? T("Wpisz liczbę całkowitą.", "Enter a whole number.")
+                : T("Wpisz liczbę.", "Enter a number."),
+            SettingProblemKind.OutOfRange => T($"Dozwolone od {setting.Min.ToString("0.##", Culture)} do {setting.Max.ToString("0.##", Culture)}.",
+                                               $"Allowed from {setting.Min.ToString("0.##", Culture)} to {setting.Max.ToString("0.##", Culture)}."),
+            _ => T("Nie może być mniejsze niż wartość „od” (pierwsza przerwa) w tej grupie.", "Must not be smaller than the \"from\" value (first pause) of this group."),
+        };
+    }
+
+    /// <summary>"budżet zapytań 120 → 90, najkrótszy odstęp 10 → 15"</summary>
+    private static string Describe(IReadOnlyList<SettingChange> changes) =>
+        string.Join(", ", changes.Select(c => $"{ChangeLabel(c.Name)} {c.From} → {c.To}"));
+
+    private static string ChangeLabel(string name) => Enum.TryParse<TuningKey>(name, out var key)
+        ? key switch
+        {
+            TuningKey.MinIntervalMinutes => T("najkrótszy odstęp (min)", "shortest interval (min)"),
+            TuningKey.RequestsPerHour => T("budżet (na godzinę)", "budget (an hour)"),
+            TuningKey.RequestGapMinSeconds => T("przerwa w tle od (s)", "background pause from (s)"),
+            TuningKey.RequestGapMaxSeconds => T("przerwa w tle do (s)", "background pause to (s)"),
+            TuningKey.ManualGapMinSeconds => T("przerwa „Sprawdź teraz” od (s)", "\"Check now\" pause from (s)"),
+            TuningKey.ManualGapMaxSeconds => T("przerwa „Sprawdź teraz” do (s)", "\"Check now\" pause to (s)"),
+            TuningKey.ManualFreshMinutes => T("świeży wynik (min)", "fresh result (min)"),
+            TuningKey.JitterPercent => T("losowy dodatek (%)", "random addition (%)"),
+            TuningKey.FirstBlockPauseMinutes => T("pierwsza przerwa po blokadzie (min)", "first pause after a block (min)"),
+            TuningKey.MaxBlockPauseMinutes => T("najdłuższa przerwa po blokadzie (min)", "longest pause after a block (min)"),
+            TuningKey.WizardRequestsPerHour => T("budżet kreatora (na godzinę)", "wizard budget (an hour)"),
+            TuningKey.WizardBurst => T("zapas budżetu kreatora", "wizard budget saved up"),
+            TuningKey.WizardAccountRequestsPerHour => T("limit konta w kreatorze (na godzinę)", "wizard account limit (an hour)"),
+            _ => T("odstęp kreatora (s)", "wizard pause (s)"),
+        }
+        : T("zapamiętane szczegóły seansu", "stored screening details");
+
+    private static string OnOff(bool value) => value ? T("włączone", "on") : T("wyłączone", "off");
+
+    /// <summary>The settings form: text fields (what was typed comes back unchanged with its error) and one switch.</summary>
+    private sealed class SettingsInput
+    {
+        public string? MinIntervalMinutes { get; set; }
+        public string? RequestsPerHour { get; set; }
+        public string? RequestGapMinSeconds { get; set; }
+        public string? RequestGapMaxSeconds { get; set; }
+        public string? ManualGapMinSeconds { get; set; }
+        public string? ManualGapMaxSeconds { get; set; }
+        public string? ManualFreshMinutes { get; set; }
+        public string? JitterPercent { get; set; }
+        public string? FirstBlockPauseMinutes { get; set; }
+        public string? MaxBlockPauseMinutes { get; set; }
+        public string? WizardRequestsPerHour { get; set; }
+        public string? WizardBurst { get; set; }
+        public string? WizardAccountRequestsPerHour { get; set; }
+        public string? WizardGapSeconds { get; set; }
+        public bool ReuseScreeningDetails { get; set; }
+
+        public IReadOnlyDictionary<TuningKey, string?> Values() => new Dictionary<TuningKey, string?>
+        {
+            [TuningKey.MinIntervalMinutes] = MinIntervalMinutes,
+            [TuningKey.RequestsPerHour] = RequestsPerHour,
+            [TuningKey.RequestGapMinSeconds] = RequestGapMinSeconds,
+            [TuningKey.RequestGapMaxSeconds] = RequestGapMaxSeconds,
+            [TuningKey.ManualGapMinSeconds] = ManualGapMinSeconds,
+            [TuningKey.ManualGapMaxSeconds] = ManualGapMaxSeconds,
+            [TuningKey.ManualFreshMinutes] = ManualFreshMinutes,
+            [TuningKey.JitterPercent] = JitterPercent,
+            [TuningKey.FirstBlockPauseMinutes] = FirstBlockPauseMinutes,
+            [TuningKey.MaxBlockPauseMinutes] = MaxBlockPauseMinutes,
+            [TuningKey.WizardRequestsPerHour] = WizardRequestsPerHour,
+            [TuningKey.WizardBurst] = WizardBurst,
+            [TuningKey.WizardAccountRequestsPerHour] = WizardAccountRequestsPerHour,
+            [TuningKey.WizardGapSeconds] = WizardGapSeconds,
+        };
+
+        public static SettingsInput From(PollerSettings settings)
+        {
+            string Value(TuningKey key) => PollerTuning.Get(key).Format(settings.ValueOf(PollerTuning.Get(key)));
+            return new SettingsInput
+            {
+                MinIntervalMinutes = Value(TuningKey.MinIntervalMinutes),
+                RequestsPerHour = Value(TuningKey.RequestsPerHour),
+                RequestGapMinSeconds = Value(TuningKey.RequestGapMinSeconds),
+                RequestGapMaxSeconds = Value(TuningKey.RequestGapMaxSeconds),
+                ManualGapMinSeconds = Value(TuningKey.ManualGapMinSeconds),
+                ManualGapMaxSeconds = Value(TuningKey.ManualGapMaxSeconds),
+                ManualFreshMinutes = Value(TuningKey.ManualFreshMinutes),
+                JitterPercent = Value(TuningKey.JitterPercent),
+                FirstBlockPauseMinutes = Value(TuningKey.FirstBlockPauseMinutes),
+                MaxBlockPauseMinutes = Value(TuningKey.MaxBlockPauseMinutes),
+                WizardRequestsPerHour = Value(TuningKey.WizardRequestsPerHour),
+                WizardBurst = Value(TuningKey.WizardBurst),
+                WizardAccountRequestsPerHour = Value(TuningKey.WizardAccountRequestsPerHour),
+                WizardGapSeconds = Value(TuningKey.WizardGapSeconds),
+                ReuseScreeningDetails = settings.Poller.ReuseScreeningDetails,
+            };
+        }
+    }
+}

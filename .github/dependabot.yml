@@ -1,0 +1,17 @@
+# Dependabot opens pull requests for newer image versions in the compose file (docs/SAAS_INFRA.md §4.24); Damian
+# reviews and merges them. Only releases at least 14 days old are proposed (cooldown), the same rule as the VPS
+# overview page. A merged update reaches the server with the next web-v* tag: deploy.sh takes the compose file of the
+# tag. postgres:18-trixie is a moving tag: Dependabot does not propose it; "docker compose pull" refreshes it.
+version: 2
+updates:
+  # Images of infra/compose/compose.yaml: cloudflared (and postgres, if it is ever pinned to a full version).
+  - package-ecosystem: "docker-compose"
+    directory: "/infra/compose"
+    # Weekly, like VPS-1: with a monthly check a release that became due just after it waited almost a month more.
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 5

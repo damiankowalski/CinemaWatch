@@ -468,6 +468,72 @@ tr.quiet td { color: var(--muted); }
 }
 
 .meter > span { display: block; height: 100%; background: var(--free); }
+.meter.high > span { background: var(--warn); }
+.meter.full > span { background: var(--danger); }
+
+/* The operator's panel: a tab bar that stays at the top while the page scrolls (every tab is its own page). */
+.admin-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    margin: 0 0 1.25rem;
+    padding: 0.4rem 0 0;
+    background: var(--screen);
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: thin;
+}
+
+.admin-tabs a {
+    flex: none;
+    padding: 0.5rem 0.85rem;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.admin-tabs a:hover { color: var(--ink); }
+
+.admin-tabs a[aria-current="page"] {
+    margin-bottom: -1px;
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+    font-weight: 600;
+}
+
+/* Dashboard tiles: one key number each, the whole tile links to its tab. */
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    gap: 0.75rem;
+}
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.85rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.tile:hover { border-color: var(--muted); }
+.tile-label { color: var(--muted); font-size: 0.85rem; }
+.tile-value { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile-value small { color: var(--muted); font-size: 1rem; font-weight: 400; }
+.tile-value .badge { font-size: 1.1rem; }
+.tile-note { color: var(--muted); font-size: 0.85rem; }
+.tile-note.problem { color: var(--danger); }
+.tile .meter { width: 100%; }
 
 .events td { vertical-align: top; }
 .events details { margin-top: 0.35rem; }
@@ -703,3 +769,13 @@ button.hall-tab:hover { border-color: var(--ink); }
 .summary-list p { margin: 0.1rem 0; }
 .summary-title { display: flex; flex-wrap: wrap; gap: 0 0.75rem; align-items: baseline; }
 .summary-rows { margin: 0.1rem 0 0; padding-left: 1.25rem; color: var(--muted); font-size: 0.95rem; }
+
+/* Operator's panel filters (period, source): plain links, the current one marked. */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; margin: 0 0 1rem; font-size: 0.95rem; }
+.filters > span { color: var(--muted); }
+.filters a[aria-current="true"] { color: var(--ink); font-weight: 600; text-decoration: none; }
+.tiles + .table-scroll, .tiles + h3 { margin-top: 1.25rem; }
+table.usage th a { color: inherit; }
+table.usage .meter { width: 4rem; margin-right: 0.35rem; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 2rem; }
+.tile-value.problem { color: var(--danger); }

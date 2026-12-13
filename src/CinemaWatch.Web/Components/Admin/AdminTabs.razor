@@ -1,0 +1,33 @@
+@*
+    The operator's panel's heading and its tab bar. Every tab is a page of its own (a reload stays on it, no
+    JavaScript); the bar stays at the top of the screen while the page scrolls.
+*@
+<div class="page-head">
+    <h1>@T("Panel operatora", "Operator's panel")</h1>
+    <p class="count"><a href="@Path(Current)">@T("Odśwież", "Refresh")</a></p>
+</div>
+<nav class="admin-tabs" aria-label="@T("Zakładki panelu operatora", "Operator's panel tabs")">
+    @foreach (var tab in Tabs)
+    {
+        <a href="@Path(tab.Key)" aria-current="@(tab.Key == Current ? "page" : null)">@tab.Label</a>
+    }
+</nav>
+
+@code {
+    /// <summary>The tab shown: "", "usage", "requests", "events", "settings" or "users".</summary>
+    [Parameter, EditorRequired]
+    public string Current { get; set; } = "";
+
+    private static IEnumerable<(string Key, string Label)> Tabs =>
+    [
+        ("", T("Pulpit", "Dashboard")),
+        ("usage", T("Użytkownicy i limity", "Usage and limits")),
+        ("requests", T("Zapytania", "Requests")),
+        ("events", T("Zdarzenia", "Events")),
+        ("settings", T("Ustawienia", "Settings")),
+        ("users", T("Konta", "Accounts")),
+    ];
+
+    /// <summary>Relative to the base address, like every link of the site.</summary>
+    private static string Path(string key) => key.Length == 0 ? "admin" : $"admin/{key}";
+}

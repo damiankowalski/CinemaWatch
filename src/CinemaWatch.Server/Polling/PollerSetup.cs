@@ -36,6 +36,7 @@ public static class PollerSetup
         services.AddSingleton<IHeartbeatClient, HttpHeartbeatClient>();
         services.AddSingleton<Heartbeat>();
         services.AddScoped<OperatorService>();
+        services.AddScoped<UsageService>();
         services.AddHostedService<PollerHostedService>();
         return services;
     }

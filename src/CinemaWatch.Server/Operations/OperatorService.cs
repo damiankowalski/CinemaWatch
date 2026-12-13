@@ -73,10 +73,41 @@ public sealed record OperatorOverview(
 /// One hour of requests (UTC hour; Polish time differs by whole hours, so the buckets fit both); <see cref="Wizard"/>
 /// of them came from the wizard, the rest from the poller.
 /// </summary>
+/// <summary>Accounts (active, waiting for activation), profiles (all, enabled and not ended) and notification e-mails of 24 hours.</summary>
+public sealed record CommunityCounts(int Accounts, int PendingAccounts, int Profiles, int ActiveProfiles, int Notifications24Hours, int FailedNotifications24Hours);
+
 public sealed record HourStats(DateTimeOffset Hour, int Requests, int Ok, int Failed, int Blocked, int Manual, int Wizard);
 
 /// <summary>Requests per HTTP status; null = no response (timeout, network error).</summary>
 public sealed record StatusCount(int? Status, int Last24Hours, int Last7Days);
+
+/// <summary>The request log's filters on the requests tab: a period, where the requests came from, how they ended.</summary>
+public enum RequestPeriod { Hour, Day, Week, Month }
+
+public enum RequestOrigin { All, Background, CheckNow, Wizard }
+
+public enum RequestResult { All, Ok, Errors, Blocks }
+
+public sealed record RequestFilter(RequestPeriod Period, RequestOrigin Origin, RequestResult Result)
+{
+    public static readonly RequestFilter Default = new(RequestPeriod.Day, RequestOrigin.All, RequestResult.All);
+
+    public TimeSpan Length => Period switch
+    {
+        RequestPeriod.Hour => TimeSpan.FromHours(1),
+        RequestPeriod.Week => TimeSpan.FromDays(7),
+        RequestPeriod.Month => TimeSpan.FromDays(30),
+        _ => TimeSpan.FromHours(24),
+    };
+}
+
+/// <summary>Requests grouped by one key (an endpoint, a screening): how many, how many did not end well, the average time.</summary>
+public sealed record RequestGroup(string Key, int Count, int NotOk, long AverageMs);
+
+/// <summary>The filtered request log: totals, the busiest endpoints and screenings, and the latest matching requests.</summary>
+public sealed record RequestLog(
+    RequestFilter Filter, int Total, int Ok, int Errors, int Blocks, long? AverageMs,
+    IReadOnlyList<RequestGroup> Endpoints, IReadOnlyList<RequestGroup> Screenings, IReadOnlyList<CheckLogEntry> Latest);
 
 public sealed record RequestStats(
     IReadOnlyList<HourStats> Hours,
@@ -165,6 +196,71 @@ public sealed class OperatorService(
 
         return new OperatorOverview(now, ProcessStart(), poller, new CinemaCityHealth(cinemaCityLevel, lastRequest, lastOk, lastBlock),
             mail, heartbeat, heartbeatSettings, await DatabaseAsync(cancellationToken), use, wizard);
+    }
+
+    /// <summary>Reads the stored settings again, so a form shows the values in force (another process may have changed them).</summary>
+    public Task RefreshSettingsAsync(CancellationToken cancellationToken = default) => settings.RefreshAsync(db, cancellationToken);
+
+    public const int RequestLogShown = 100;
+    public const int GroupsShown = 10;
+
+    /// <summary>
+    /// The request log filtered by period (at most the 30 days check_log keeps), origin and result. Counted here
+    /// rather than in SQL: at most about 90,000 small rows for 30 days at the full budget.
+    /// </summary>
+    public async Task<RequestLog> GetRequestLogAsync(RequestFilter filter, CancellationToken cancellationToken = default)
+    {
+        var from = time.GetUtcNow() - filter.Length;
+        var query = db.CheckLog.AsNoTracking().Where(e => e.At > from);
+        query = filter.Origin switch
+        {
+            RequestOrigin.Background => query.Where(e => e.Source == RequestSource.Poller && !e.Manual),
+            RequestOrigin.CheckNow => query.Where(e => e.Source == RequestSource.Poller && e.Manual),
+            RequestOrigin.Wizard => query.Where(e => e.Source == RequestSource.Wizard),
+            _ => query,
+        };
+        var rows = (await query.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).ToListAsync(cancellationToken))
+            .Where(e => filter.Result switch
+            {
+                RequestResult.Ok => ResultOf(e) == RequestResult.Ok,
+                RequestResult.Errors => ResultOf(e) == RequestResult.Errors,
+                RequestResult.Blocks => ResultOf(e) == RequestResult.Blocks,
+                _ => true,
+            })
+            .ToList();
+
+        static IReadOnlyList<RequestGroup> Groups(IEnumerable<CheckLogEntry> entries, Func<CheckLogEntry, string> key) => entries
+            .GroupBy(key)
+            .Select(g => new RequestGroup(g.Key, g.Count(), g.Count(e => ResultOf(e) != RequestResult.Ok), (long)Math.Round(g.Average(e => e.DurationMs))))
+            .OrderByDescending(g => g.Count).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Take(GroupsShown)
+            .ToList();
+
+        return new RequestLog(filter, rows.Count,
+            rows.Count(e => ResultOf(e) == RequestResult.Ok), rows.Count(e => ResultOf(e) == RequestResult.Errors), rows.Count(e => ResultOf(e) == RequestResult.Blocks),
+            rows.Count == 0 ? null : (long)Math.Round(rows.Average(e => e.DurationMs)),
+            Groups(rows, e => e.Endpoint), Groups(rows.Where(e => e.ScreeningId is not null), e => e.ScreeningId!),
+            rows.Take(RequestLogShown).ToList());
+    }
+
+    /// <summary>A request's end: a block (403 / 429, a challenge, HTML instead of JSON), OK (any other 2xx) or an error.</summary>
+    public static RequestResult ResultOf(CheckLogEntry entry) =>
+        entry.Status is { } status && RequestGuard.IsBlock(status, entry.CfMitigated, entry.ContentType) ? RequestResult.Blocks
+        : entry.Status is >= 200 and < 300 ? RequestResult.Ok
+        : RequestResult.Errors;
+
+    /// <summary>The dashboard's numbers about people and their data: accounts, profiles and e-mails sent in 24 hours.</summary>
+    public async Task<CommunityCounts> GetCommunityAsync(CancellationToken cancellationToken = default)
+    {
+        var now = time.GetUtcNow();
+        var dayAgo = now - TimeSpan.FromHours(24);
+        var accounts = await db.Users.CountAsync(u => u.EmailConfirmed, cancellationToken);
+        var pending = await db.Users.CountAsync(u => !u.EmailConfirmed, cancellationToken);
+        var profiles = await db.Profiles.CountAsync(cancellationToken);
+        var active = await db.Profiles.CountAsync(p => p.Enabled && p.EndsAt > now, cancellationToken);
+        var sent = await db.Notifications.CountAsync(n => n.CreatedAt > dayAgo && n.Delivered, cancellationToken);
+        var failed = await db.Notifications.CountAsync(n => n.CreatedAt > dayAgo && !n.Delivered, cancellationToken);
+        return new CommunityCounts(accounts, pending, profiles, active, sent, failed);
     }
 
     /// <summary>

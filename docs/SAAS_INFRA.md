@@ -34,7 +34,7 @@
 | Item | Value |
 | --- | --- |
 | Platform | Domain `damiankowalski.pl`, registrar, DNS and DNSSEC (Cloudflare), the server (OVHcloud VPS-1, Warsaw) and its configuration: [VPS-1 SERVER.md] §1 |
-| Website | `cinemawatch.damiankowalski.pl` since 14 Nov 2026 (stage 7, §4.30; the old `staging-cinemawatch.damiankowalski.pl` still answers until 15 Nov): CinemaWatch since 6 Nov 2026 (0.7.0 with the wizard since 14 Nov; `cloudflared` 2026.10.7), behind Cloudflare Access (§1.6) and the app's own sign-in |
+| Website | `cinemawatch.damiankowalski.pl` since 14 Nov 2026 (stage 7, §4.30; the old `staging-cinemawatch.damiankowalski.pl` still answers until 15 Nov): CinemaWatch since 6 Nov 2026 (0.7.0 with the wizard since 14 Nov; `cloudflared` 2026.10.7, 2026.11.2 in `compose.yaml` since 13 Dec 2026, §3 *Maintenance*), behind Cloudflare Access (§1.6) and the app's own sign-in |
 | E-mail | Sending only, through Resend from `mail.damiankowalski.pl` (§1.5); no mailbox, nothing received |
 | Container image | `ghcr.io/damiankowalski/cinemawatch-web`, public package; versions `0.5.0-beta.1`, `0.5.1`, `0.5.2`, `0.6.0-beta.1`, `0.7.0-beta.1`, `0.7.0` (deployed), with `sha-<commit>` tags |
 | Heartbeat monitor | Healthchecks.io, checks `cinemawatch-staging` (§1.7; the alarm by e-mail tested on 7 Nov 2026) and `cinemawatch-backup` (§1.8) |
@@ -459,6 +459,27 @@ the move is in [VPS-1 SERVER.md] §3 (stage 7b).
 5. **Decided** ([`SAAS.md`](SAAS.md) §9): the old address goes the next day (15 Nov), not after a week; the READMEs
    get a section on the web version without a link to the site (stage 7.3).
 6. **Owner's check** (step 5) on the new address: OK; the testers told the new address (step 6).
+
+### Maintenance - `cloudflared` 2026.11.2 and Dependabot (13 Dec 2026)
+
+1. **Why**: the VPS overview page ([VPS-1 SERVER.md] §4.36) showed CinemaWatch's `cloudflared` (2026.10.7) as due
+   for an update, and `cinemawatch-postgres-1` on an older copy of `postgres:18-trixie`.
+2. **`compose.yaml`**: `cloudflare/cloudflared` 2026.10.7 → **2026.11.2** (released 23 Nov 2026, past the 14-day rule;
+   2026.12.0 is due from 17 Dec 2026). `postgres:18-trixie` stays the same tag: the deployment's
+   `docker compose pull` fetches its newer copy and `up -d` recreates the database container (the data stay in the
+   `pgdata` volume).
+3. **Dependabot** (`.github/dependabot.yml`, as in VPS-1): the compose file's images weekly, only releases at least
+   14 days old; Damian merges its pull requests. A merged update reaches the server only with the next `web-v*` tag,
+   because `deploy.sh` takes the compose file of the tag.
+4. **Deployment**: with the next `web-v*` tag; a fresh off-server backup first (§4.25 step 9), then `deploy.sh`
+   (§4.24, which takes its own dump too).
+5. **Security update** found by CI the same day: `Microsoft.Extensions.Identity.Core` up to 10.0.15 has a high-severity
+   advisory (GHSA-fq9x-gv3c-8fxr), which fails the build (`NU1903`, warnings as errors). The Microsoft packages and
+   `dotnet-ef` go 10.0.14 → **10.0.16** (8 Dec 2026, the first fixed release; a security fix does not wait for the
+   14-day rule). The running `0.8.0-beta.1` is affected until `0.8.0` is deployed.
+6. **A tag on the wrong commit**: `web-v0.8.0` was first pushed on `main` before the pull request was merged; the
+   image workflow refused it (the tag's version 0.7.0 does not match) and nothing was published; the tag is deleted
+   and set again on the merged commit.
 
 ---
 
@@ -1083,6 +1104,9 @@ Stage 5 plan and order: [`SAAS.md`](SAAS.md) §7.
 - Stage 5.8 (an inventory of everything that needs updates and a runbook for it) belongs to the server now:
   [VPS-1 SERVER.md] §5.
 - Restore test again in February 2027 (§4.26).
+- Image updates: Dependabot's pull requests for `infra/compose/compose.yaml` (weekly, 14-day cooldown); each one
+  goes to the server with the next `web-v*` tag, after a fresh backup (§4.25 step 9) when the database container is
+  recreated. `cloudflared` 2026.12.0 is due from 17 Dec 2026.
 - 4.6 (deployment from GitHub Actions) was skipped; it stays in the backlog ([`SAAS.md`](SAAS.md) §11).
 - `infra/backup/backup.sh` still says in its header that `infra/ansible` installs it; fix the comment together with
   the next real change of the script (any change to it is copied to the server by VPS-1's playbook).

@@ -1,5 +1,6 @@
 using CinemaWatch.Core;
 using CinemaWatch.Server.Data;
+using CinemaWatch.Server.Operations;
 using CinemaWatch.Server.Polling;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -328,8 +329,26 @@ public sealed class WizardJobs(
             tokens.Release();
         }
         var view = job.Snapshot();
+        await RecordUsageAsync(job.UserId, view.Requests).ConfigureAwait(false);
         logger.LogInformation("Wizard loading {Cycle}: {State}{Reason}, {Done}/{Total} item(s), {FromCache} from the cache, {Failed} failed, {Requests} request(s) (estimated {Estimate})",
             cycle, view.State, view.StopReason is { } r ? $" ({r})" : "", view.Done, view.Total, view.FromCache, view.Failed, view.Requests, job.Estimate);
+    }
+
+    /// <summary>One loading and the requests it sent, on the account's usage counters (never stops anything).</summary>
+    private async Task RecordUsageAsync(string userId, int requests)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = time.GetUtcNow();
+            await AccountUsage.AddAsync(db, userId, now, UsageKind.WizardLoading).ConfigureAwait(false);
+            await AccountUsage.AddAsync(db, userId, now, UsageKind.WizardRequests, requests).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Usage of a wizard loading not recorded for user {UserId}", userId);
+        }
     }
 
     /// <summary>Writes the requests sent since the last call to check_log (after every item, so the panel is current).</summary>

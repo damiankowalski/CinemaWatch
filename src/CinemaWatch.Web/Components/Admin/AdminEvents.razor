@@ -1,0 +1,72 @@
+@page "/admin/events"
+@attribute [Authorize(Policy = OwnerAuthorizationHandler.Policy)]
+@using CinemaWatch.Server.Operations
+@using static CinemaWatch.Web.Components.Admin.AdminText
+@inject OperatorService Operations
+@inject TimeProvider Time
+
+<PageTitle>@T("Zdarzenia", "Events") – @T("Panel operatora", "Operator's panel") – CinemaWatch</PageTitle>
+
+@if (loaded)
+{
+<AdminTabs Current="events" />
+<StatusMessage />
+
+<section id="events">
+    <h2>@T("Zdarzenia", "Events")</h2>
+    @if (events.Count == 0)
+    {
+        <p class="hint">@T("Brak zdarzeń w ostatnich 90 dniach.", "No events in the last 90 days.")</p>
+    }
+    else
+    {
+        <p class="hint">@T($"Najnowsze {OperatorService.EventsShown}, przechowywane 90 dni. Opisy po angielsku, jak w dzienniku serwera.",
+                           $"The latest {OperatorService.EventsShown}, kept for 90 days. Descriptions in English, as in the server's log.")</p>
+        <div class="table-scroll">
+            <table class="compact events">
+                <thead>
+                    <tr>
+                        <th scope="col">@T("Czas", "Time")</th>
+                        <th scope="col">@T("Rodzaj", "Kind")</th>
+                        <th scope="col">@T("Opis", "Description")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in events)
+                    {
+                        <tr>
+                            <td>@When(item.At)</td>
+                            <td class="@KindClass(item.Kind)">@KindText(item.Kind)</td>
+                            <td>
+                                @item.Message
+                                @if (!string.IsNullOrEmpty(item.Data))
+                                {
+                                    <details>
+                                        <summary>@T("Szczegóły", "Details")</summary>
+                                        <pre>@item.Data</pre>
+                                    </details>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+}
+
+@code {
+    private bool loaded;
+    private IReadOnlyList<ServiceEvent> events = [];
+    private DateTime polishNow;
+
+    protected override async Task OnInitializedAsync()
+    {
+        events = await Operations.GetEventsAsync();
+        polishNow = PolishTime.FromUtc(Time.GetUtcNow().UtcDateTime);
+        loaded = true;
+    }
+
+    private string When(DateTimeOffset utc) => AdminText.When(utc, polishNow);
+}
