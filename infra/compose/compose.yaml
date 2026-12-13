@@ -21,7 +21,7 @@ x-logging: &logging
 services:
   postgres:
     # Major version pinned (data on disk belong to it); minor updates come with "docker compose pull".
-    image: postgres:18-trixie
+    image: postgres:19-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: cinemawatch
