@@ -473,6 +473,13 @@ the move is in [VPS-1 SERVER.md] §3 (stage 7b).
    because `deploy.sh` takes the compose file of the tag.
 4. **Deployment**: with the next `web-v*` tag; a fresh off-server backup first (§4.25 step 9), then `deploy.sh`
    (§4.24, which takes its own dump too).
+5. **Security update** found by CI the same day: `Microsoft.Extensions.Identity.Core` up to 10.0.15 has a high-severity
+   advisory (GHSA-fq9x-gv3c-8fxr), which fails the build (`NU1903`, warnings as errors). The Microsoft packages and
+   `dotnet-ef` go 10.0.14 → **10.0.16** (8 Dec 2026, the first fixed release; a security fix does not wait for the
+   14-day rule). The running `0.8.0-beta.1` is affected until `0.8.0` is deployed.
+6. **A tag on the wrong commit**: `web-v0.8.0` was first pushed on `main` before the pull request was merged; the
+   image workflow refused it (the tag's version 0.7.0 does not match) and nothing was published; the tag is deleted
+   and set again on the merged commit.
 
 ---
 
