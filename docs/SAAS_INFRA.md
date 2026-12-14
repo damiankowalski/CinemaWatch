@@ -36,7 +36,7 @@
 | Item | Value |
 | --- | --- |
 | Platform | Domain `damiankowalski.pl`, registrar, DNS and DNSSEC (Cloudflare), the server (OVHcloud VPS-1, Warsaw) and its configuration: [VPS-1 SERVER.md] §1 |
-| Website | `cinemawatch.damiankowalski.pl` since 14 Nov 2026 (stage 7, §4.30; the old `staging-cinemawatch.damiankowalski.pl` still answers until 15 Nov): CinemaWatch since 6 Nov 2026 (0.7.0 with the wizard since 14 Nov, **0.8.0** with the operator's dashboard since 13 Dec 2026; `cloudflared` 2026.11.2, `postgres:18-trixie` refreshed the same day, §3 *Maintenance*), behind Cloudflare Access (§1.6) and the app's own sign-in |
+| Website | `cinemawatch.damiankowalski.pl` since 14 Nov 2026 (stage 7, §4.30; the old `staging-cinemawatch.damiankowalski.pl` removed on 14 Dec 2026): CinemaWatch since 6 Nov 2026 (0.7.0 with the wizard since 14 Nov, **0.8.0** with the operator's dashboard since 13 Dec 2026; `cloudflared` 2026.11.2, `postgres:18-trixie` refreshed the same day, §3 *Maintenance*), behind Cloudflare Access (§1.6) and the app's own sign-in |
 | E-mail | Sending only, through Resend from `mail.damiankowalski.pl` (§1.5); no mailbox, nothing received |
 | Container image | `ghcr.io/damiankowalski/cinemawatch-web`, public package; versions `0.5.0-beta.1`, `0.5.1`, `0.5.2`, `0.6.0-beta.1`, `0.7.0-beta.1`, `0.7.0`, `0.8.0-beta.1`, `0.8.0` (deployed), with `sha-<commit>` tags |
 | Heartbeat monitor | Healthchecks.io, checks `cinemawatch-staging` (§1.7; the alarm by e-mail tested on 7 Nov 2026) and `cinemawatch-backup` (§1.8) |
@@ -98,11 +98,11 @@ The server itself (model, system, SSH, firewall, updates, swap, Docker, the play
 | --- | --- |
 | Organization | Team domain `damiankowalski.cloudflareaccess.com` (public: the login page testers see); plan Zero Trust Free, $0, 50 seats (one per person who signs in through Access) |
 | Login methods | Cloudflare (default, added with the organization) and One-time PIN (code by e-mail from `noreply@notify.cloudflare.com`, valid 10 minutes); both applications accept the PIN only, with Instant Auth |
-| Tunnel | `staging-cinemawatch`, remotely managed (configured in the dashboard); Healthy since 6 Nov 2026: one connector (`cloudflared` 2026.10.3 in a container), 4 QUIC connections to Warsaw. Its token is a secret, only in the server's `.env` (`TUNNEL_TOKEN`) |
-| Route (published application) | `staging-cinemawatch.damiankowalski.pl` → `http://web:8080` (the app container in the compose network); DNS: `CNAME staging-cinemawatch` → `<tunnel id>.cfargotunnel.com`, Proxied. The CNAME's tunnel id must equal the tunnel's own id (*Tunnel details*): it pointed at a deleted tunnel until 6 Nov 2026 (error 1033) |
-| Access application 1 | `CinemaWatch staging`: the whole host; policy `Owner and testers` (Allow, Include: e-mails - the owner and the invited testers, 7 Nov 2026); session 1 week |
+| Tunnel | `staging-cinemawatch` (the name stays from stage 4; renaming is cosmetic), remotely managed (configured in the dashboard); Healthy since 6 Nov 2026: one connector (`cloudflared` in a container, 2026.11.2 since 13 Dec 2026), 4 QUIC connections to Warsaw. Its token is a secret, only in the server's `.env` (`TUNNEL_TOKEN`) |
+| Route (published application) | `cinemawatch.damiankowalski.pl` → `http://web:8080` (the app container in the compose network); DNS: `CNAME cinemawatch` → `<tunnel id>.cfargotunnel.com`, Proxied. The only route since 14 Dec 2026, when the old `staging-cinemawatch.damiankowalski.pl` route and its CNAME were deleted (§4.30 step 7). The CNAME's tunnel id must equal the tunnel's own id (*Tunnel details*): it pointed at a deleted tunnel until 6 Nov 2026 (error 1033) |
+| Access application 1 | `CinemaWatch staging` (the label may be renamed): the whole host `cinemawatch.damiankowalski.pl` (the old host removed on 14 Dec 2026); policy `Owner and testers` (Allow, Include: e-mails - the owner and the invited testers, 7 Nov 2026); session 1 week |
 | Access policies | Reusable objects of their own (*Access controls → Policies*), attached to applications; Cloudflare accepts two policies with the same name. `Owner and testers` exists once again since a duplicate was removed on 7 Nov 2026 (§3) |
-| Access application 2 | `CinemaWatch staging admin`: path `admin` (covers `/admin` and everything below it); policy `Owner only`; session 24 hours. The more specific application wins and inherits nothing, so testers never pass `/admin` |
+| Access application 2 | `CinemaWatch staging admin`: `cinemawatch.damiankowalski.pl`, path `admin` (covers `/admin` and everything below it); policy `Owner only`; session 24 hours. The more specific application wins and inherits nothing, so testers never pass `/admin` |
 | Checked (6 Nov 2026) | Before Access: HTTP 530 from Cloudflare (`-WAW`, tunnel without a connector); with Access: HTTP 302 to the team domain's login page (§4.21) |
 
 ### 1.7 Healthchecks.io (heartbeat)
@@ -461,6 +461,13 @@ the move is in [VPS-1 SERVER.md] §3 (stage 7b).
 5. **Decided** ([`SAAS.md`](SAAS.md) §9): the old address goes the next day (15 Nov), not after a week; the READMEs
    get a section on the web version without a link to the site (stage 7.3).
 6. **Owner's check** (step 5) on the new address: OK; the testers told the new address (step 6).
+7. **Old address removed** (step 7, 14 Dec 2026 - a month later than planned): the route
+   `staging-cinemawatch.damiankowalski.pl` deleted in the tunnel, its CNAME deleted, the old hostname removed from both
+   Access applications. Check from the Mac: `curl` to the old host ends with exit code 6 (no DNS answer); the new host
+   still answers `302` to Access.
+8. **Documents** (step 8, 14 Dec 2026): §1, §1.6, the runbooks §4.21, §4.27 and §4.28 and `infra/compose/env.example`
+   name the new host; the work log keeps the old name where it describes the past. `.env.before-stage7` deleted on
+   the server (it held secrets).
 
 ### Maintenance - `cloudflared` 2026.11.2 and Dependabot (13 Dec 2026)
 
@@ -683,18 +690,18 @@ Moved to [VPS-1 SERVER.md] §4.20 (the shared server's documentation, stage 7b, 
 ### 4.21 Check the tunnel and Access from outside
 
 Windows (PowerShell). `--resolve` sends the request to a Cloudflare address directly, so a stale DNS cache on the PC
-does not matter (use an address from `Resolve-DnsName staging-cinemawatch.damiankowalski.pl -Server 1.1.1.1`):
+does not matter (use an address from `Resolve-DnsName cinemawatch.damiankowalski.pl -Server 1.1.1.1`):
 
 ```powershell
-curl.exe -sI https://staging-cinemawatch.damiankowalski.pl --resolve staging-cinemawatch.damiankowalski.pl:443:188.114.96.11
+curl.exe -sI https://cinemawatch.damiankowalski.pl --resolve cinemawatch.damiankowalski.pl:443:188.114.96.11
 foreach ($p in '/', '/admin') {
-  $loc = curl.exe -sI "https://staging-cinemawatch.damiankowalski.pl$p" --resolve staging-cinemawatch.damiankowalski.pl:443:188.114.96.11 | Select-String '^Location:'
+  $loc = curl.exe -sI "https://cinemawatch.damiankowalski.pl$p" --resolve cinemawatch.damiankowalski.pl:443:188.114.96.11 | Select-String '^Location:'
   if ("$loc" -match 'kid=([0-9a-f]{12})') { "$p -> app $($Matches[1])" } else { "$p -> no Access redirect" }
 }
 ```
 
 After any change to the tunnel or its route, compare in Cloudflare the **Tunnel ID** (*Networking → Tunnels → the
-tunnel → Tunnel details*) with the target of the `staging-cinemawatch` record (*DNS → Records*:
+tunnel → Tunnel details*) with the target of the `cinemawatch` record (*DNS → Records*:
 `<tunnel id>.cfargotunnel.com`). Different ids give error 1033 although the tunnel is Healthy (6 Nov 2026).
 
 Expected: `HTTP/1.1 302` with `Location: https://damiankowalski.cloudflareaccess.com/cdn-cgi/access/login/…`; two
@@ -708,7 +715,7 @@ a GET that prints only the headers, because the app answers `HEAD` for these pat
 
 ```powershell
 foreach ($p in '/Admin', '/ADMIN', '/%61dmin', '/healthz', '/robots.txt') {
-  $head = curl.exe -s -D - -o NUL "https://staging-cinemawatch.damiankowalski.pl$p" --resolve staging-cinemawatch.damiankowalski.pl:443:188.114.96.11
+  $head = curl.exe -s -D - -o NUL "https://cinemawatch.damiankowalski.pl$p" --resolve cinemawatch.damiankowalski.pl:443:188.114.96.11
   "$p -> $(($head | Select-Object -First 1).Trim())  $(($head | Select-String '^Location:') -replace '\?.*','')"
 }
 ```
@@ -985,7 +992,7 @@ step says how to check it; the way back is at the end. Nothing here touches the 
    and no account is touched):
 
    ```powershell
-   1..12 | ForEach-Object { curl.exe -s -o NUL -w "%{http_code} " -d "x=1" "https://staging-cinemawatch.damiankowalski.pl/Account/Login" --resolve staging-cinemawatch.damiankowalski.pl:443:188.114.96.11 }
+   1..12 | ForEach-Object { curl.exe -s -o NUL -w "%{http_code} " -d "x=1" "https://cinemawatch.damiankowalski.pl/Account/Login" --resolve cinemawatch.damiankowalski.pl:443:188.114.96.11 }
    ```
 
    Expected: a few `400`, then `429` (blocked for 10 seconds). Only `400`: the rule does not match - check its
@@ -997,7 +1004,7 @@ step says how to check it; the way back is at the end. Nothing here touches the 
 
 **Way back** (anything unexpected in step 4, e.g. a `200` for a spelling of `/admin`): Zero Trust → *Access controls →
 Applications* → *Add an application* → *Self-hosted* → name `CinemaWatch staging`, domain
-`staging-cinemawatch.damiankowalski.pl` with no path, session 1 week, policy: the existing `Owner and testers` → save;
+`cinemawatch.damiankowalski.pl` with no path, session 1 week, policy: the existing `Owner and testers` → save;
 §4.21 shows `302` to Access for `/` again within a minute. The rate limiting rule can stay.
 
 ### 4.29 SaaS 0.7.0-beta.1: the wizard on staging (stage 6.4.6)
@@ -1107,7 +1114,7 @@ never touched, so it works throughout. Delete `.env.before-stage7` once the move
 
 Stage 5 plan and order: [`SAAS.md`](SAAS.md) §7.
 
-- Stage 7 (§4.30): steps 1-6 done on 14 Nov 2026; left: removing the old address on 15 Nov (7), documents (8).
+- Stage 7 (§4.30): done (steps 1-6 on 14 Nov 2026, 7-8 on 14 Dec 2026).
 - Stage 5 ([`SAAS.md`](SAAS.md) §7): the testers keep using the site, but the test no longer gates anything
   (13 Nov 2026). The switch to model A (§4.28) is postponed.
 - Stage 5.8 (an inventory of everything that needs updates and a runbook for it) belongs to the server now:

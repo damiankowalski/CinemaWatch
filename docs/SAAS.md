@@ -13,8 +13,8 @@
 >
 > **13 December 2026:** the stable SaaS **0.8.0** runs on the live site (stage 8 done): the operator's dashboard in
 > tabs, usage per account, request analysis; with it `cloudflared` 2026.11.2 and the Microsoft packages 10.0.16 (a
-> security fix). Dependabot now proposes the compose file's images (§9). **Next:** stage 7's open items (7.1 step 7,
-> 7.2, the screenshots of 7.3), then the backlog.
+> security fix). Dependabot now proposes the compose file's images (§9). On 14 Dec 2026 the old address
+> `staging-cinemawatch` was removed (stage 7.1-7.2 done). **Next:** the screenshots of 7.3, then the backlog.
 >
 > **13-14 November 2026:** sped up (§9): the stable SaaS 0.7.0 (the wizard and hall map) runs since
 > 14 Nov (stage 6 done) and answers at `cinemawatch.damiankowalski.pl` (stage 7, steps 1-4 done 14 Nov). **Next:**
@@ -641,14 +641,14 @@ the final address. The same server, the same containers, the same tunnel and bac
 (a second route of the tunnel, Access) and one line of `.env` (`SAAS_BASE_URL`). No code change. After it there is no
 separate staging: new versions are checked locally with the fake (`Saas:Poller:Source = Fake`) and then with a beta
 tag on the live site, as with 0.7.0.
-- [ ] 7.1 Right after the stable `web-v0.7.0` (6.4.6): runbook `SAAS_INFRA.md` §4.30. Access first for the new host,
+- [x] 7.1 Right after the stable `web-v0.7.0` (6.4.6): runbook `SAAS_INFRA.md` §4.30. Access first for the new host,
       then the tunnel's route, then `SAAS_BASE_URL` and `deploy.sh`; the old address goes **the next day** (owner's
       call, 14 Nov 2026, §9): its route, its DNS record and its Access entries are removed. Everybody signs in again
       once (the cookies belong to the old host name). **Steps 1-4 done 14 Nov 2026** (both hosts in the two Access
       applications, the second route of the tunnel, `302` to Access for `/` and `/admin` on the new host,
       `SAAS_BASE_URL` changed and `web` restarted); step 5 (the owner's check in the browser) and step 6 (testers told)
-      done the same day. Left: step 7 (the old address removed, 15 Nov), step 8 (documents).
-- [ ] 7.2 Documents: §1 here, `SAAS_INFRA.md` §1, §1.6, §2.4, §3 and the runbooks that name the old host;
+      done the same day. Step 7 (the old address removed) and step 8 (documents) done on 14 Dec 2026.
+- [x] 7.2 Documents (14 Dec 2026): §1 here, `SAAS_INFRA.md` §1, §1.6, §2.4, §3 and the runbooks that name the old host;
       `infra/compose/env.example`. Access stays in front of the whole site on the final address too (§9, 13 Nov 2026).
 - [ ] 7.3 READMEs (14 Nov 2026, §9): **written** - `docs/WEB.md`, the readers' page of the web version (what it
       is, features, how it works, responsible use, security and privacy, technology, status, documents); the root
