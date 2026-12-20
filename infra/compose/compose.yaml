@@ -72,7 +72,7 @@ services:
   cloudflared:
     # Pinned; update deliberately (a release at least two weeks old). Dependabot proposes it (.github/dependabot.yml);
     # the server gets it with the next web-v* tag (deploy.sh takes the compose file of the tag).
-    image: cloudflare/cloudflared:2026.11.2
+    image: cloudflare/cloudflared:2026.12.0
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
